@@ -1,0 +1,47 @@
+# CONTRACTS.md — Jembatan Coder <-> 3D <-> Animasi
+
+Perubahan kontrak harus dikonfirmasi user, lalu dicatat di sini.
+
+## 1. ID Item (snake_case)
+`rig_<slot>_<rarity>_<nn>` mis. `rig_visor_proto_01`
+`ct_<nama>_<nn>` mis. `ct_flame_01`, `ct_stone_wall_01`, `ct_gale_dash_01`
+`shard_<nama>_<nn>` mis. `shard_garuda_01`
+
+## 2. Remote (PascalCase, di ReplicatedStorage.Remotes, dibuat server saat start)
+Client -> Server (intent saja):
+- `UseSkill(slotIndex: number, targetPosition: Vector3)`
+- `InstallCT(podId: string, itemUuid: string, slotIndex: number)`
+- `UninstallCT(podId: string, slotIndex: number)`
+- `ActivateBeacon()`
+- `ClaimCrateItem(crateId: string, itemUuid: string)`
+- `EquipRig(itemUuid: string)`
+
+Server -> Client (render saja):
+- `ApplyStatus(statusName, duration)`
+- `DropNotify(itemId, rarity)`
+- `BeaconState(playerId, state, secondsLeft)`
+- `PodState(podId, state)`
+
+Semua Remote: validasi tipe/range + rate limit.
+
+## 3. Model: Install Pod
+Model `InstallPod`: Part `StandPoint`, `PodLight`, `InteractPart`, `CTPort`, `GlassLid`.
+Attribute `PodId` (string, unik per Pod).
+
+## 4. Model: Extract Beacon (efek)
+Part `BeaconStone` (batu di tangan/pinggang), efek `BeaconPillar`, `BeaconRing`.
+
+## 5. Model: Loot Crate
+Model `LootCrate`: Part `Body`, `PromptPart`. Attribute `CrateId`.
+
+## 6. Shard (di punggung)
+Model `ShardModel`: Attachment `BackAttach` (di karakter), `ShardAnchor` (di model).
+
+## 7. Keyframe / Animation Marker
+`CastRelease`, `HitStart`, `PodInsert`, `BeaconRaise`.
+
+## 8. Config (src/shared/Config.luau)
+`CTSlots`, `Beacon.MinChannel/MaxChannel/CredsCost`, `LootCrate.DespawnSeconds`, `CombatLogSeconds`, `IntegrityLoss`, `MovementAirborneLimit`, `ComboWindow`.
+
+## 9. AssetRegistry
+Semua `rbxassetid://` hanya di `src/shared/AssetRegistry.luau`. Kunci mengikuti ID item atau nama efek.
