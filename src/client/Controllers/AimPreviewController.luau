@@ -106,7 +106,9 @@ local activeProfile: AimProfile? = nil
 local activePrimaryColor = NATURAL_GOLD
 local activeAccentColor = NATURAL_PARCHMENT
 local currentTargetPosition: Vector3? = nil
+local smoothedTargetPosition: Vector3? = nil
 local currentIsCancelling = false
+local AIM_SMOOTH_SPEED = 42
 
 local function isFiniteNumber(value: number): boolean
 	return value == value and math.abs(value) < math.huge
@@ -298,8 +300,8 @@ function AimPreviewController:SampleGroundY(worldPos: Vector3, fallbackY: number
 	end
 	local params = buildGroundRaycastParams(character)
 	local hit = Workspace:Raycast(
-		Vector3.new(worldPos.X, worldPos.Y + 8, worldPos.Z),
-		Vector3.new(0, -24, 0),
+		Vector3.new(worldPos.X, worldPos.Y + 24, worldPos.Z),
+		Vector3.new(0, -56, 0),
 		params
 	)
 	if hit ~= nil and isFiniteNumber(hit.Position.Y) then
@@ -488,16 +490,27 @@ local function renderWallHologram(
 	end
 end
 
-local function updatePreviewFrame()
+local function updatePreviewFrame(dt: number)
 	if not isActive then
 		return
 	end
 	local profile = activeProfile
-	local rawTarget = currentTargetPosition
-	if profile == nil or rawTarget == nil or not isFiniteVector3(rawTarget) then
+	local targetGoal = currentTargetPosition
+	if profile == nil or targetGoal == nil or not isFiniteVector3(targetGoal) then
 		hideAllParts()
 		return
 	end
+
+	local prevSmoothed = smoothedTargetPosition
+	local rawTarget: Vector3
+	if prevSmoothed == nil or not isFiniteVector3(prevSmoothed) then
+		rawTarget = targetGoal
+	else
+		local safeDt = math.clamp(dt, 0, 0.1)
+		local alpha = 1 - math.exp(-safeDt * AIM_SMOOTH_SPEED)
+		rawTarget = prevSmoothed:Lerp(targetGoal, alpha)
+	end
+	smoothedTargetPosition = rawTarget
 
 	local _, rootPart = getCharacterRoot()
 	if rootPart == nil then
@@ -634,6 +647,7 @@ function AimPreviewController:Show(slotIndex: number, itemId: string, element: E
 	-- Blend elemental tint with warm parchment cream & Hunter gold for a clean natural aura indicator (non-neon).
 	activePrimaryColor = elementVisual.Color:Lerp(NATURAL_GOLD, 0.25)
 	activeAccentColor = elementVisual.AccentColor:Lerp(NATURAL_PARCHMENT, 0.42)
+	smoothedTargetPosition = nil
 	currentIsCancelling = false
 	isActive = true
 end
@@ -643,6 +657,9 @@ function AimPreviewController:Update(targetPosition: Vector3, isCancelling: bool
 		return
 	end
 	currentTargetPosition = targetPosition
+	if smoothedTargetPosition == nil then
+		smoothedTargetPosition = targetPosition
+	end
 	currentIsCancelling = isCancelling == true
 end
 
@@ -651,6 +668,7 @@ function AimPreviewController:Hide()
 	activeSlotIndex = nil
 	activeProfile = nil
 	currentTargetPosition = nil
+	smoothedTargetPosition = nil
 	currentIsCancelling = false
 	hideAllParts()
 end
@@ -686,7 +704,11 @@ function AimPreviewController:Start()
 		self:Hide()
 	end)
 
-	RunService.RenderStepped:Connect(updatePreviewFrame)
+	RunService:BindToRenderStep(
+		"AetherAimPreviewRender",
+		Enum.RenderPriority.Camera.Value + 10,
+		updatePreviewFrame
+	)
 end
 
 return AimPreviewController
