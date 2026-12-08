@@ -46,6 +46,11 @@ return {
 		EquipRigSeconds = 0.2,
 		RequestProfileSyncSeconds = 1.0,
 	},
+	UI = {
+		TweenOpenSeconds = 0.22,
+		TweenCloseSeconds = 0.16,
+		HoverTweenSeconds = 0.12,
+	},
 	MovementAirborneLimit = 3,
 	ComboWindow = 3,
 }

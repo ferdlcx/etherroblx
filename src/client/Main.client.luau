@@ -7,7 +7,8 @@ local orderedNames: { string } = {}
 
 local PRIORITY_ORDER: { [string]: number } = {
 	ProfileController = 1,
-	InputController = 2,
+	InventoryUIController = 2,
+	InputController = 3,
 }
 
 for _, module in controllersFolder:GetChildren() do
