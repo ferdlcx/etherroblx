@@ -28,6 +28,7 @@ local services: { [string]: ServiceLifecycle } = {}
 local orderedNames: { string } = {}
 
 local PRIORITY_ORDER: { [string]: number } = {
+	WorldBuilderService = 0,
 	DataService = 1,
 	ItemFactory = 2,
 	InventoryService = 3,
