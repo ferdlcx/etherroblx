@@ -11,12 +11,21 @@ export type RigSlot = ItemTypes.RigSlot
 export type CatalogEntry = {
 	Id: string,
 	Name: string,
+	ShortName: string?,
 	Description: string,
 	Pillar: Pillar,
 	Rarity: Rarity,
 	Element: Element,
 	Slot: RigSlot?,
 	Delivery: string?,
+	Cooldown: number?,
+}
+
+export type ElementVisual = {
+	Color: Color3,
+	AccentColor: Color3,
+	Glyph: string,
+	Label: string,
 }
 
 export type RarityVisual = {
@@ -110,29 +119,35 @@ local ITEMS: { [string]: CatalogEntry } = {
 	ct_flame_01 = {
 		Id = "ct_flame_01",
 		Name = "CT: Flame",
+		ShortName = "Flame",
 		Description = "Launches a concentrated pyro bolt that ignites targets over time. Must be Installed at an Install Pod.",
 		Pillar = "CT",
 		Rarity = "PROTO",
 		Element = "PYRO",
 		Delivery = "PROJ",
+		Cooldown = 4,
 	},
 	ct_stone_wall_01 = {
 		Id = "ct_stone_wall_01",
 		Name = "CT: Stone Wall",
+		ShortName = "Stone Wall",
 		Description = "Raises a dense earthen barrier that blocks movement and slows nearby foes. Must be Installed at an Install Pod.",
 		Pillar = "CT",
 		Rarity = "PROTO",
 		Element = "TERRA",
 		Delivery = "AOE",
+		Cooldown = 8,
 	},
 	ct_gale_dash_01 = {
 		Id = "ct_gale_dash_01",
 		Name = "CT: Gale Dash",
+		ShortName = "Gale Dash",
 		Description = "Propels forward on compressed wind, knocking enemies back. Must be Installed at an Install Pod.",
 		Pillar = "CT",
 		Rarity = "PROTO",
 		Element = "AERO",
 		Delivery = "AOE",
+		Cooldown = 6,
 	},
 	shard_garuda_01 = {
 		Id = "shard_garuda_01",
@@ -141,6 +156,75 @@ local ITEMS: { [string]: CatalogEntry } = {
 		Pillar = "Shard",
 		Rarity = "ETERNAL",
 		Element = "AERO",
+	},
+}
+
+local ELEMENT_VISUALS: { [Element]: ElementVisual } = {
+	PYRO = {
+		Color = Color3.fromHex("#FF5A1F"),
+		AccentColor = Color3.fromHex("#FF9E44"),
+		Glyph = "PYR",
+		Label = "PYRO",
+	},
+	HYDRO = {
+		Color = Color3.fromHex("#1CA3FF"),
+		AccentColor = Color3.fromHex("#7BD1FF"),
+		Glyph = "HYD",
+		Label = "HYDRO",
+	},
+	TERRA = {
+		Color = Color3.fromHex("#C89B54"),
+		AccentColor = Color3.fromHex("#E6C27A"),
+		Glyph = "TER",
+		Label = "TERRA",
+	},
+	AERO = {
+		Color = Color3.fromHex("#52F2C8"),
+		AccentColor = Color3.fromHex("#9CFFE7"),
+		Glyph = "AER",
+		Label = "AERO",
+	},
+	VOLT = {
+		Color = Color3.fromHex("#B45CFF"),
+		AccentColor = Color3.fromHex("#E0B3FF"),
+		Glyph = "VLT",
+		Label = "VOLT",
+	},
+	DAEMON = {
+		Color = Color3.fromHex("#FF1E42"),
+		AccentColor = Color3.fromHex("#FF6E86"),
+		Glyph = "DMN",
+		Label = "DAEMON",
+	},
+	OSSIS = {
+		Color = Color3.fromHex("#D7D3C8"),
+		AccentColor = Color3.fromHex("#F2EFE9"),
+		Glyph = "OSS",
+		Label = "OSSIS",
+	},
+	FERAL = {
+		Color = Color3.fromHex("#7CFF36"),
+		AccentColor = Color3.fromHex("#B7FF8A"),
+		Glyph = "FRL",
+		Label = "FERAL",
+	},
+	GRAV = {
+		Color = Color3.fromHex("#7058FF"),
+		AccentColor = Color3.fromHex("#ACA0FF"),
+		Glyph = "GRV",
+		Label = "GRAV",
+	},
+	LUX = {
+		Color = Color3.fromHex("#FFD966"),
+		AccentColor = Color3.fromHex("#FFF1B8"),
+		Glyph = "LUX",
+		Label = "LUX",
+	},
+	UMBRA = {
+		Color = Color3.fromHex("#6E5694"),
+		AccentColor = Color3.fromHex("#A58CC9"),
+		Glyph = "UMB",
+		Label = "UMBRA",
 	},
 }
 
@@ -157,6 +241,29 @@ local ItemCatalog = {}
 
 function ItemCatalog.GetRarityVisual(rarity: Rarity): RarityVisual
 	return RARITY_VISUALS[rarity] or RARITY_VISUALS.SCRAP
+end
+
+function ItemCatalog.GetElementVisual(element: Element): ElementVisual
+	return ELEMENT_VISUALS[element] or ELEMENT_VISUALS.PYRO
+end
+
+function ItemCatalog.GetShortDisplayName(itemId: string): string
+	local entry = ITEMS[itemId]
+	if entry ~= nil then
+		if entry.ShortName ~= nil then
+			return entry.ShortName
+		end
+		return entry.Name
+	end
+	return itemId
+end
+
+function ItemCatalog.GetBaseCooldown(itemId: string): number?
+	local entry = ITEMS[itemId]
+	if entry ~= nil then
+		return entry.Cooldown
+	end
+	return nil
 end
 
 function ItemCatalog.GetEntry(itemId: string): CatalogEntry?

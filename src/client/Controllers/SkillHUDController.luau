@@ -1,0 +1,1262 @@
+--!strict
+-- Procedural Ambient Dark MMORPG Skill Action Bar (PC + Mobile touch buttons), smooth cooldown sweep, active status badges, and Duststorm blind screen overlay.
+
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Enums = require(Shared:WaitForChild("Enums"))
+local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
+local ItemTypes = require(Shared:WaitForChild("ItemTypes"))
+
+local InputController = require(script.Parent:WaitForChild("InputController"))
+local ProfileController = require(script.Parent:WaitForChild("ProfileController"))
+
+export type ItemInstance = ItemTypes.ItemInstance
+export type ProfileSnapshot = ItemTypes.ProfileSnapshot
+export type Rarity = ItemTypes.Rarity
+export type Element = ItemTypes.Element
+
+type InventoryUITarget = {
+	IsOpen: (self: any) -> boolean,
+}
+
+type SlotCard = {
+	SlotIndex: number,
+	Button: TextButton,
+	Scale: UIScale,
+	OuterStroke: UIStroke,
+	TopRarityBar: Frame,
+	ElementEmblemFrame: Frame,
+	ElementEmblemStroke: UIStroke,
+	ElementGlyphLabel: TextLabel,
+	ElementTagLabel: TextLabel,
+	SkillNameLabel: TextLabel,
+	KeybindBadge: Frame,
+	KeybindLabel: TextLabel,
+	DeliveryBadgeLabel: TextLabel,
+	StateNoticeLabel: TextLabel,
+	CooldownVeil: Frame,
+	CooldownSweepFill: Frame,
+	CooldownTimeLabel: TextLabel,
+	FlashOverlay: Frame,
+	BoundUuid: string?,
+	BoundItemId: string?,
+	BaseRarityColor: Color3,
+	IsInstalled: boolean,
+	IsCorrupted: boolean,
+	CooldownStartServerTime: number,
+	CooldownEndServerTime: number,
+	CooldownTotalDuration: number,
+	WasCoolingDown: boolean,
+}
+
+type ActiveStatusEntry = {
+	StatusKey: string,
+	DisplayName: string,
+	Color: Color3,
+	StartedAt: number,
+	ExpiresAt: number,
+	TotalDuration: number,
+	PillFrame: Frame,
+	TitleLabel: TextLabel,
+	TimeLabel: TextLabel,
+	ProgressFill: Frame,
+	PillStroke: UIStroke,
+}
+
+type StatusVisualPreset = {
+	DisplayName: string,
+	Color: Color3,
+	TriggersDuststormBlind: boolean,
+}
+
+local PALETTE = {
+	SurfacePrimary = Color3.fromHex("#090C13"),
+	SurfaceSlot = Color3.fromHex("#0F1420"),
+	SurfaceSlotEmpty = Color3.fromHex("#0B0E17"),
+	SurfaceElevated = Color3.fromHex("#182133"),
+	SurfaceBadge = Color3.fromHex("#141B29"),
+	BorderDim = Color3.fromHex("#232C3F"),
+	BorderSubtle = Color3.fromHex("#33415C"),
+	TextPrimary = Color3.fromHex("#EAEEF7"),
+	TextSecondary = Color3.fromHex("#9AA6BF"),
+	TextMuted = Color3.fromHex("#56627A"),
+	AccentCyan = Color3.fromHex("#00D4FF"),
+	AccentDanger = Color3.fromHex("#FF1E42"),
+	AccentWarning = Color3.fromHex("#FFB020"),
+	DuststormSand = Color3.fromHex("#8B6D43"),
+	DuststormDeep = Color3.fromHex("#2B1F12"),
+}
+
+local STATUS_PRESETS: { [string]: StatusVisualPreset } = {
+	[Enums.CCTag.Slow] = {
+		DisplayName = "SLOWED",
+		Color = Color3.fromHex("#38BDF8"),
+		TriggersDuststormBlind = false,
+	},
+	[Enums.CCTag.Knockback] = {
+		DisplayName = "KNOCKBACK",
+		Color = Color3.fromHex("#9CFFE7"),
+		TriggersDuststormBlind = false,
+	},
+	[Enums.CCTag.Launch] = {
+		DisplayName = "LAUNCHED",
+		Color = Color3.fromHex("#A855F7"),
+		TriggersDuststormBlind = false,
+	},
+	[Enums.CCTag.Levitate] = {
+		DisplayName = "LEVITATE",
+		Color = Color3.fromHex("#C084FC"),
+		TriggersDuststormBlind = false,
+	},
+	[Enums.CCTag.Concuss] = {
+		DisplayName = "CONCUSSED",
+		Color = Color3.fromHex("#FBBF24"),
+		TriggersDuststormBlind = false,
+	},
+	[Enums.CCTag.Deafen] = {
+		DisplayName = "DEAFENED",
+		Color = Color3.fromHex("#94A3B8"),
+		TriggersDuststormBlind = false,
+	},
+	[Enums.CCTag.Stun] = {
+		DisplayName = "STUNNED",
+		Color = Color3.fromHex("#FF4D6D"),
+		TriggersDuststormBlind = false,
+	},
+	Burn = {
+		DisplayName = "BURNING",
+		Color = Color3.fromHex("#FF5A1F"),
+		TriggersDuststormBlind = false,
+	},
+	[Enums.Reaction.Duststorm] = {
+		DisplayName = "DUSTSTORM • BLIND",
+		Color = Color3.fromHex("#D9A45B"),
+		TriggersDuststormBlind = true,
+	},
+	[Config.Combat.Duststorm.BlindStatusName] = {
+		DisplayName = "DUSTSTORM • BLIND",
+		Color = Color3.fromHex("#D9A45B"),
+		TriggersDuststormBlind = true,
+	},
+}
+
+local SkillHUDController = {}
+
+local localPlayer = Players.LocalPlayer
+local inventoryUI: InventoryUITarget? = nil
+local applyStatusRemote: RemoteEvent? = nil
+
+local hudScreenGui: ScreenGui? = nil
+local overlayScreenGui: ScreenGui? = nil
+local actionBarContainer: Frame? = nil
+local statusRowContainer: Frame? = nil
+local feedbackBannerLabel: TextLabel? = nil
+local mobileCrosshairFrame: Frame? = nil
+
+local duststormRootFrame: Frame? = nil
+local duststormHazeLayer: Frame? = nil
+local duststormWarningLabel: TextLabel? = nil
+local duststormEdgeFrames: { Frame } = {}
+local duststormBlurEffect: BlurEffect? = nil
+local duststormColorEffect: ColorCorrectionEffect? = nil
+
+local slotCards: { [number]: SlotCard } = {}
+local activeStatuses: { [string]: ActiveStatusEntry } = {}
+
+local currentSnapshot: ProfileSnapshot? = nil
+local duststormBlindUntil = 0
+local duststormVisualAlpha = 0
+local feedbackToken = 0
+local isInitialized = false
+local isStarted = false
+
+local function isFiniteNumber(value: number): boolean
+	return value == value and math.abs(value) < math.huge
+end
+
+local function addCorner(parent: Instance, radiusOffset: number): UICorner
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, radiusOffset)
+	corner.Parent = parent
+	return corner
+end
+
+local function addStroke(parent: Instance, color: Color3, thickness: number, transparency: number): UIStroke
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = color
+	stroke.Thickness = thickness
+	stroke.Transparency = transparency
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = parent
+	return stroke
+end
+
+local function applyRarityGradientOrClear(target: GuiObject, rarity: Rarity?)
+	local existing = target:FindFirstChildOfClass("UIGradient")
+	if rarity == nil then
+		if existing ~= nil then
+			existing:Destroy()
+		end
+		return
+	end
+
+	local visual = ItemCatalog.GetRarityVisual(rarity)
+	if visual.Gradient ~= nil then
+		local grad = if existing ~= nil then existing else Instance.new("UIGradient")
+		grad.Color = visual.Gradient
+		grad.Rotation = 15
+		grad.Parent = target
+	elseif existing ~= nil then
+		existing:Destroy()
+	end
+end
+
+local function isTouchLayoutPreferred(): boolean
+	return UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+end
+
+local function showFeedbackNotice(message: string, accentColor: Color3)
+	local banner = feedbackBannerLabel
+	if banner == nil then
+		return
+	end
+
+	feedbackToken += 1
+	local myToken = feedbackToken
+	banner.Text = message
+	banner.TextColor3 = accentColor
+	banner.TextTransparency = 0.05
+	banner.Visible = true
+
+	task.delay(0.85, function()
+		if feedbackToken ~= myToken or banner.Parent == nil then
+			return
+		end
+		local fade = TweenService:Create(
+			banner,
+			TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ TextTransparency = 1 }
+		)
+		fade:Play()
+		fade.Completed:Connect(function()
+			if feedbackToken == myToken then
+				banner.Visible = false
+			end
+		end)
+	end)
+end
+
+local function pulseSlotFeedback(card: SlotCard, flashColor: Color3, isRejected: boolean)
+	local feedbackDuration = Config.UI.SkillFeedbackSeconds
+	card.FlashOverlay.BackgroundColor3 = flashColor
+	card.FlashOverlay.BackgroundTransparency = if isRejected then 0.58 else 0.7
+
+	TweenService:Create(
+		card.FlashOverlay,
+		TweenInfo.new(feedbackDuration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ BackgroundTransparency = 1 }
+	):Play()
+
+	local targetScale = if isRejected then 0.94 else 0.96
+	card.Scale.Scale = targetScale
+	TweenService:Create(
+		card.Scale,
+		TweenInfo.new(feedbackDuration, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+		{ Scale = 1 }
+	):Play()
+
+	if isRejected then
+		card.OuterStroke.Color = flashColor
+		card.OuterStroke.Transparency = 0.05
+		task.delay(feedbackDuration, function()
+			if card.Button.Parent ~= nil then
+				card.OuterStroke.Color = if card.IsCorrupted
+					then PALETTE.AccentDanger
+					elseif card.IsInstalled then card.BaseRarityColor
+					else PALETTE.BorderDim
+				card.OuterStroke.Transparency = if card.IsInstalled then 0.2 else 0.45
+			end
+		end)
+	end
+end
+
+local function syncSlotCooldownFromAttribute(slotIndex: number)
+	local card = slotCards[slotIndex]
+	if card == nil then
+		return
+	end
+
+	local cooldownEndAttr = localPlayer:GetAttribute(`CTCooldownEnd_{slotIndex}`)
+	local nowServer = Workspace:GetServerTimeNow()
+
+	if type(cooldownEndAttr) == "number" and isFiniteNumber(cooldownEndAttr) and cooldownEndAttr > nowServer then
+		local remaining = cooldownEndAttr - nowServer
+		local catalogBase = if card.BoundItemId ~= nil then ItemCatalog.GetBaseCooldown(card.BoundItemId) else nil
+		local totalDuration = math.max(remaining, catalogBase or remaining)
+
+		card.CooldownStartServerTime = nowServer
+		card.CooldownEndServerTime = cooldownEndAttr
+		card.CooldownTotalDuration = math.max(0.1, totalDuration)
+		card.WasCoolingDown = true
+	else
+		card.CooldownEndServerTime = 0
+	end
+end
+
+local function renderSlotCardFromSnapshot(slotIndex: number)
+	local card = slotCards[slotIndex]
+	if card == nil then
+		return
+	end
+
+	local snapshot = currentSnapshot
+	local ctUuid: string? = if snapshot ~= nil then snapshot.Loadout.CT[tostring(slotIndex)] else nil
+	local item: ItemInstance? = if snapshot ~= nil and ctUuid ~= nil and ctUuid ~= "" then snapshot.Items[ctUuid] else nil
+
+	if item == nil or item.Pillar ~= "CT" then
+		card.BoundUuid = nil
+		card.BoundItemId = nil
+		card.IsInstalled = false
+		card.IsCorrupted = false
+		card.BaseRarityColor = PALETTE.BorderDim
+
+		card.Button.BackgroundColor3 = PALETTE.SurfaceSlotEmpty
+		card.OuterStroke.Color = PALETTE.BorderDim
+		card.OuterStroke.Transparency = 0.45
+		card.TopRarityBar.BackgroundColor3 = PALETTE.BorderDim
+		applyRarityGradientOrClear(card.TopRarityBar, nil)
+
+		card.ElementEmblemFrame.BackgroundColor3 = PALETTE.SurfaceBadge
+		card.ElementEmblemStroke.Color = PALETTE.BorderDim
+		card.ElementGlyphLabel.Text = "--"
+		card.ElementGlyphLabel.TextColor3 = PALETTE.TextMuted
+
+		card.ElementTagLabel.Text = "EMPTY SLOT"
+		card.ElementTagLabel.TextColor3 = PALETTE.TextMuted
+		card.SkillNameLabel.Text = "Install at Pod"
+		card.SkillNameLabel.TextColor3 = PALETTE.TextMuted
+		card.DeliveryBadgeLabel.Text = ""
+		card.StateNoticeLabel.Visible = false
+
+		card.KeybindLabel.TextColor3 = PALETTE.TextMuted
+		return
+	end
+
+	local rarityVisual = ItemCatalog.GetRarityVisual(item.Rarity)
+	local elementVisual = ItemCatalog.GetElementVisual(item.Element)
+	local catalogEntry = ItemCatalog.GetEntry(item.Id)
+	local isCorrupted = item.Integrity <= 0
+
+	card.BoundUuid = item.Uuid
+	card.BoundItemId = item.Id
+	card.IsInstalled = true
+	card.IsCorrupted = isCorrupted
+	card.BaseRarityColor = rarityVisual.Color
+
+	card.Button.BackgroundColor3 = PALETTE.SurfaceSlot
+	card.OuterStroke.Color = if isCorrupted then PALETTE.AccentDanger else rarityVisual.Color
+	card.OuterStroke.Transparency = 0.2
+	card.TopRarityBar.BackgroundColor3 = rarityVisual.Color
+	applyRarityGradientOrClear(card.TopRarityBar, item.Rarity)
+
+	card.ElementEmblemFrame.BackgroundColor3 = PALETTE.SurfaceBadge
+	card.ElementEmblemStroke.Color = elementVisual.Color
+	card.ElementGlyphLabel.Text = elementVisual.Glyph
+	card.ElementGlyphLabel.TextColor3 = elementVisual.AccentColor
+
+	card.ElementTagLabel.Text = elementVisual.Label
+	card.ElementTagLabel.TextColor3 = elementVisual.Color
+
+	card.SkillNameLabel.Text = ItemCatalog.GetShortDisplayName(item.Id)
+	card.SkillNameLabel.TextColor3 = if isCorrupted then PALETTE.AccentDanger else PALETTE.TextPrimary
+
+	local deliveryText = if catalogEntry ~= nil and catalogEntry.Delivery ~= nil then catalogEntry.Delivery else "CT"
+	card.DeliveryBadgeLabel.Text = deliveryText
+	card.DeliveryBadgeLabel.TextColor3 = PALETTE.TextSecondary
+
+	if isCorrupted then
+		card.StateNoticeLabel.Text = "CORRUPTED"
+		card.StateNoticeLabel.TextColor3 = PALETTE.AccentDanger
+		card.StateNoticeLabel.Visible = true
+	else
+		card.StateNoticeLabel.Visible = false
+	end
+
+	card.KeybindLabel.TextColor3 = PALETTE.TextPrimary
+	syncSlotCooldownFromAttribute(slotIndex)
+end
+
+local function renderAllSlots()
+	for slotIndex = 1, Config.CTSlots do
+		renderSlotCardFromSnapshot(slotIndex)
+	end
+end
+
+local function resolveStatusKeyAndPreset(statusName: string): (string, StatusVisualPreset)
+	local preset = STATUS_PRESETS[statusName]
+	if preset ~= nil then
+		-- Consolidate Duststorm + DuststormBlind into a single clean HUD badge while extending blind timer.
+		if preset.TriggersDuststormBlind then
+			return Enums.Reaction.Duststorm, preset
+		end
+		return statusName, preset
+	end
+
+	return statusName, {
+		DisplayName = string.upper(statusName),
+		Color = PALETTE.AccentWarning,
+		TriggersDuststormBlind = false,
+	}
+end
+
+local function createOrRefreshStatusPill(statusName: string, duration: number)
+	local container = statusRowContainer
+	if container == nil then
+		return
+	end
+
+	local cappedDuration = math.clamp(duration, 0.1, Config.Combat.MaxCCDurationSeconds)
+	local statusKey, preset = resolveStatusKeyAndPreset(statusName)
+	local now = os.clock()
+	local expiresAt = now + cappedDuration
+
+	if preset.TriggersDuststormBlind then
+		duststormBlindUntil = math.max(duststormBlindUntil, expiresAt)
+	end
+
+	local existing = activeStatuses[statusKey]
+	if existing ~= nil then
+		existing.StartedAt = now
+		existing.ExpiresAt = math.max(existing.ExpiresAt, expiresAt)
+		existing.TotalDuration = math.max(0.1, existing.ExpiresAt - now)
+		existing.TitleLabel.Text = preset.DisplayName
+		existing.TitleLabel.TextColor3 = preset.Color
+		existing.PillStroke.Color = preset.Color
+		existing.ProgressFill.BackgroundColor3 = preset.Color
+		return
+	end
+
+	local pill = Instance.new("Frame")
+	pill.Name = `Status_{statusKey}`
+	pill.BackgroundColor3 = PALETTE.SurfacePrimary
+	pill.BackgroundTransparency = 0.12
+	pill.Size = UDim2.new(0, 148, 0, 28)
+	pill.Parent = container
+	addCorner(pill, 6)
+
+	local stroke = addStroke(pill, preset.Color, 1.2, 0.2)
+
+	local titleLabel = Instance.new("TextLabel")
+	titleLabel.BackgroundTransparency = 1
+	titleLabel.Position = UDim2.new(0, 9, 0, 3)
+	titleLabel.Size = UDim2.new(1, -48, 0, 16)
+	titleLabel.Font = Enum.Font.GothamBold
+	titleLabel.TextSize = 11
+	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+	titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	titleLabel.TextColor3 = preset.Color
+	titleLabel.Text = preset.DisplayName
+	titleLabel.Parent = pill
+
+	local timeLabel = Instance.new("TextLabel")
+	timeLabel.BackgroundTransparency = 1
+	timeLabel.AnchorPoint = Vector2.new(1, 0)
+	timeLabel.Position = UDim2.new(1, -8, 0, 3)
+	timeLabel.Size = UDim2.new(0, 36, 0, 16)
+	timeLabel.Font = Enum.Font.Code
+	timeLabel.TextSize = 11
+	timeLabel.TextXAlignment = Enum.TextXAlignment.Right
+	timeLabel.TextColor3 = PALETTE.TextPrimary
+	timeLabel.Text = string.format("%.1fs", cappedDuration)
+	timeLabel.Parent = pill
+
+	local progressTrack = Instance.new("Frame")
+	progressTrack.Name = "ProgressTrack"
+	progressTrack.BorderSizePixel = 0
+	progressTrack.BackgroundColor3 = PALETTE.BorderDim
+	progressTrack.BackgroundTransparency = 0.4
+	progressTrack.Position = UDim2.new(0, 8, 1, -6)
+	progressTrack.Size = UDim2.new(1, -16, 0, 3)
+	progressTrack.Parent = pill
+	addCorner(progressTrack, 2)
+
+	local progressFill = Instance.new("Frame")
+	progressFill.Name = "ProgressFill"
+	progressFill.BorderSizePixel = 0
+	progressFill.BackgroundColor3 = preset.Color
+	progressFill.Size = UDim2.new(1, 0, 1, 0)
+	progressFill.Parent = progressTrack
+	addCorner(progressFill, 2)
+
+	local pillScale = Instance.new("UIScale")
+	pillScale.Scale = 0.9
+	pillScale.Parent = pill
+	TweenService:Create(
+		pillScale,
+		TweenInfo.new(Config.UI.StatusFadeInSeconds, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+		{ Scale = 1 }
+	):Play()
+
+	activeStatuses[statusKey] = {
+		StatusKey = statusKey,
+		DisplayName = preset.DisplayName,
+		Color = preset.Color,
+		StartedAt = now,
+		ExpiresAt = expiresAt,
+		TotalDuration = cappedDuration,
+		PillFrame = pill,
+		TitleLabel = titleLabel,
+		TimeLabel = timeLabel,
+		ProgressFill = progressFill,
+		PillStroke = stroke,
+	}
+end
+
+local function clearAllStatuses()
+	for key, entry in activeStatuses do
+		if entry.PillFrame.Parent ~= nil then
+			entry.PillFrame:Destroy()
+		end
+		activeStatuses[key] = nil
+	end
+	duststormBlindUntil = 0
+end
+
+local function ensureDuststormLightingEffects(): (BlurEffect, ColorCorrectionEffect)
+	local blur = duststormBlurEffect
+	if blur == nil or blur.Parent ~= Lighting then
+		local existingBlur = Lighting:FindFirstChild("AetherDuststormBlur")
+		if existingBlur ~= nil and existingBlur:IsA("BlurEffect") then
+			blur = existingBlur
+		else
+			local created = Instance.new("BlurEffect")
+			created.Name = "AetherDuststormBlur"
+			created.Size = 0
+			created.Enabled = false
+			created.Parent = Lighting
+			blur = created
+		end
+		duststormBlurEffect = blur
+	end
+
+	local cc = duststormColorEffect
+	if cc == nil or cc.Parent ~= Lighting then
+		local existingCc = Lighting:FindFirstChild("AetherDuststormTint")
+		if existingCc ~= nil and existingCc:IsA("ColorCorrectionEffect") then
+			cc = existingCc
+		else
+			local created = Instance.new("ColorCorrectionEffect")
+			created.Name = "AetherDuststormTint"
+			created.Brightness = 0
+			created.Contrast = 0
+			created.Saturation = 0
+			created.TintColor = Color3.new(1, 1, 1)
+			created.Enabled = false
+			created.Parent = Lighting
+			cc = created
+		end
+		duststormColorEffect = cc
+	end
+
+	return blur :: BlurEffect, cc :: ColorCorrectionEffect
+end
+
+local function updateDuststormOverlayStep(dt: number, now: number)
+	local root = duststormRootFrame
+	local haze = duststormHazeLayer
+	local warnLbl = duststormWarningLabel
+	if root == nil or haze == nil or warnLbl == nil then
+		return
+	end
+
+	local isBlindActive = now < duststormBlindUntil
+	local targetAlpha = if isBlindActive then 1 else 0
+	local fadeRate = if isBlindActive
+		then (1 / math.max(0.05, Config.UI.StatusFadeInSeconds))
+		else (1 / math.max(0.05, Config.UI.StatusFadeOutSeconds))
+
+	if duststormVisualAlpha < targetAlpha then
+		duststormVisualAlpha = math.min(targetAlpha, duststormVisualAlpha + (dt * fadeRate))
+	elseif duststormVisualAlpha > targetAlpha then
+		duststormVisualAlpha = math.max(targetAlpha, duststormVisualAlpha - (dt * fadeRate))
+	end
+
+	local blur, cc = ensureDuststormLightingEffects()
+
+	if duststormVisualAlpha <= 0.005 then
+		root.Visible = false
+		if blur.Enabled then
+			blur.Size = 0
+			blur.Enabled = false
+		end
+		if cc.Enabled then
+			cc.Brightness = 0
+			cc.Contrast = 0
+			cc.Saturation = 0
+			cc.TintColor = Color3.new(1, 1, 1)
+			cc.Enabled = false
+		end
+		return
+	end
+
+	root.Visible = true
+	-- Subtle ambient sand pulse while blinded.
+	local pulse = 0.5 + (0.5 * math.sin(now * 5.2))
+	local effectiveAlpha = duststormVisualAlpha
+
+	haze.BackgroundTransparency = 1 - (0.52 * effectiveAlpha) - (0.06 * pulse * effectiveAlpha)
+	for _, edge in duststormEdgeFrames do
+		edge.BackgroundTransparency = 1 - (0.84 * effectiveAlpha)
+	end
+
+	local remaining = math.max(0, duststormBlindUntil - now)
+	warnLbl.Text = string.format("DUSTSTORM  •  VISION OBSCURED (%.1fs)", remaining)
+	warnLbl.TextTransparency = 1 - (0.92 * effectiveAlpha)
+
+	blur.Enabled = true
+	blur.Size = 14 * effectiveAlpha
+
+	cc.Enabled = true
+	cc.Brightness = -0.14 * effectiveAlpha
+	cc.Contrast = -0.12 * effectiveAlpha
+	cc.Saturation = -0.35 * effectiveAlpha
+	cc.TintColor = Color3.new(1, 1, 1):Lerp(Color3.fromHex("#C8A374"), 0.55 * effectiveAlpha)
+end
+
+local function updateCooldownsAndStatusesStep(dt: number)
+	local nowClock = os.clock()
+	local nowServer = Workspace:GetServerTimeNow()
+
+	-- Hide skill bar & mobile reticle cleanly whenever the full-screen Inventory modal is open.
+	local invOpen = if inventoryUI ~= nil then inventoryUI:IsOpen() else false
+	if actionBarContainer ~= nil then
+		actionBarContainer.Visible = not invOpen
+	end
+	if statusRowContainer ~= nil then
+		statusRowContainer.Visible = not invOpen
+	end
+	if mobileCrosshairFrame ~= nil then
+		local showReticle = (not invOpen)
+			and (isTouchLayoutPreferred() or UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter)
+		mobileCrosshairFrame.Visible = showReticle
+	end
+
+	-- Smooth per-frame cooldown sweep across all CT slots.
+	for slotIndex = 1, Config.CTSlots do
+		local card = slotCards[slotIndex]
+		if card ~= nil then
+			local remaining = math.max(0, card.CooldownEndServerTime - nowServer)
+			if remaining > 0.02 then
+				local ratio = math.clamp(remaining / math.max(0.1, card.CooldownTotalDuration), 0, 1)
+				card.CooldownVeil.Visible = true
+				card.CooldownSweepFill.Size = UDim2.new(1, 0, ratio, 0)
+				if remaining >= 10 then
+					card.CooldownTimeLabel.Text = string.format("%ds", math.ceil(remaining))
+				else
+					card.CooldownTimeLabel.Text = string.format("%.1f", remaining)
+				end
+				card.WasCoolingDown = true
+			else
+				if card.CooldownVeil.Visible then
+					card.CooldownVeil.Visible = false
+				end
+				if card.WasCoolingDown then
+					card.WasCoolingDown = false
+					if card.IsInstalled and not card.IsCorrupted then
+						pulseSlotFeedback(card, card.BaseRarityColor, false)
+					end
+				end
+			end
+		end
+	end
+
+	-- Update active status badges and remove expired ones.
+	for key, entry in activeStatuses do
+		local remaining = entry.ExpiresAt - nowClock
+		if remaining <= 0 then
+			if entry.PillFrame.Parent ~= nil then
+				entry.PillFrame:Destroy()
+			end
+			activeStatuses[key] = nil
+		else
+			local ratio = math.clamp(remaining / math.max(0.1, entry.TotalDuration), 0, 1)
+			entry.TimeLabel.Text = string.format("%.1fs", remaining)
+			entry.ProgressFill.Size = UDim2.new(ratio, 0, 1, 0)
+		end
+	end
+
+	updateDuststormOverlayStep(dt, nowClock)
+end
+
+local function createVignetteEdge(
+	parent: Instance,
+	name: string,
+	anchorPoint: Vector2,
+	position: UDim2,
+	size: UDim2,
+	rotation: number
+): Frame
+	local edge = Instance.new("Frame")
+	edge.Name = name
+	edge.BorderSizePixel = 0
+	edge.AnchorPoint = anchorPoint
+	edge.Position = position
+	edge.Size = size
+	edge.BackgroundColor3 = PALETTE.DuststormDeep
+	edge.BackgroundTransparency = 1
+	edge.Parent = parent
+
+	local grad = Instance.new("UIGradient")
+	grad.Rotation = rotation
+	grad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.55, 0.45),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	grad.Parent = edge
+
+	return edge
+end
+
+local function createSlotCard(parent: Instance, slotIndex: number, isTouchMode: boolean): SlotCard
+	local slotWidth = if isTouchMode then 92 else 86
+	local slotHeight = if isTouchMode then 92 else 84
+
+	local button = Instance.new("TextButton")
+	button.Name = `CTSlot_{slotIndex}`
+	button.LayoutOrder = slotIndex
+	button.AutoButtonColor = false
+	button.Text = ""
+	button.BackgroundColor3 = PALETTE.SurfaceSlotEmpty
+	button.BackgroundTransparency = 0.08
+	button.Size = UDim2.new(0, slotWidth, 0, slotHeight)
+	button.Active = true
+	button.Parent = parent
+	addCorner(button, 9)
+
+	local scale = Instance.new("UIScale")
+	scale.Scale = 1
+	scale.Parent = button
+
+	local outerStroke = addStroke(button, PALETTE.BorderDim, 1.5, 0.45)
+
+	local topRarityBar = Instance.new("Frame")
+	topRarityBar.Name = "TopRarityBar"
+	topRarityBar.BorderSizePixel = 0
+	topRarityBar.BackgroundColor3 = PALETTE.BorderDim
+	topRarityBar.Position = UDim2.new(0, 8, 0, 0)
+	topRarityBar.Size = UDim2.new(1, -16, 0, 3)
+	topRarityBar.ZIndex = 2
+	topRarityBar.Parent = button
+	addCorner(topRarityBar, 2)
+
+	-- Keybind badge (top-left: 1 / 2 / 3).
+	local keybindBadge = Instance.new("Frame")
+	keybindBadge.Name = "KeybindBadge"
+	keybindBadge.BackgroundColor3 = PALETTE.SurfaceBadge
+	keybindBadge.BackgroundTransparency = 0.1
+	keybindBadge.Position = UDim2.new(0, 6, 0, 7)
+	keybindBadge.Size = UDim2.new(0, 20, 0, 18)
+	keybindBadge.ZIndex = 3
+	keybindBadge.Parent = button
+	addCorner(keybindBadge, 5)
+	addStroke(keybindBadge, PALETTE.BorderSubtle, 1, 0.35)
+
+	local keybindLabel = Instance.new("TextLabel")
+	keybindLabel.BackgroundTransparency = 1
+	keybindLabel.Size = UDim2.new(1, 0, 1, 0)
+	keybindLabel.Font = Enum.Font.Code
+	keybindLabel.TextSize = 11
+	keybindLabel.TextColor3 = PALETTE.TextMuted
+	keybindLabel.Text = tostring(slotIndex)
+	keybindLabel.ZIndex = 4
+	keybindLabel.Parent = keybindBadge
+
+	-- Delivery tag (top-right: PROJ / AOE).
+	local deliveryLabel = Instance.new("TextLabel")
+	deliveryLabel.Name = "DeliveryTag"
+	deliveryLabel.BackgroundTransparency = 1
+	deliveryLabel.AnchorPoint = Vector2.new(1, 0)
+	deliveryLabel.Position = UDim2.new(1, -7, 0, 8)
+	deliveryLabel.Size = UDim2.new(0, 42, 0, 14)
+	deliveryLabel.Font = Enum.Font.Code
+	deliveryLabel.TextSize = 9
+	deliveryLabel.TextXAlignment = Enum.TextXAlignment.Right
+	deliveryLabel.TextColor3 = PALETTE.TextSecondary
+	deliveryLabel.Text = ""
+	deliveryLabel.ZIndex = 3
+	deliveryLabel.Parent = button
+
+	-- Center procedural elemental emblem.
+	local emblemFrame = Instance.new("Frame")
+	emblemFrame.Name = "ElementEmblem"
+	emblemFrame.AnchorPoint = Vector2.new(0.5, 0)
+	emblemFrame.Position = UDim2.new(0.5, 0, 0, 21)
+	emblemFrame.Size = UDim2.new(0, 34, 0, 24)
+	emblemFrame.BackgroundColor3 = PALETTE.SurfaceBadge
+	emblemFrame.BackgroundTransparency = 0.12
+	emblemFrame.ZIndex = 2
+	emblemFrame.Parent = button
+	addCorner(emblemFrame, 6)
+	local emblemStroke = addStroke(emblemFrame, PALETTE.BorderDim, 1.1, 0.25)
+
+	local glyphLabel = Instance.new("TextLabel")
+	glyphLabel.BackgroundTransparency = 1
+	glyphLabel.Size = UDim2.new(1, 0, 1, 0)
+	glyphLabel.Font = Enum.Font.GothamBlack
+	glyphLabel.TextSize = 11
+	glyphLabel.TextColor3 = PALETTE.TextMuted
+	glyphLabel.Text = "--"
+	glyphLabel.ZIndex = 3
+	glyphLabel.Parent = emblemFrame
+
+	-- Element label (PYRO / TERRA / AERO).
+	local elementTagLabel = Instance.new("TextLabel")
+	elementTagLabel.Name = "ElementLabel"
+	elementTagLabel.BackgroundTransparency = 1
+	elementTagLabel.Position = UDim2.new(0, 4, 0, 48)
+	elementTagLabel.Size = UDim2.new(1, -8, 0, 13)
+	elementTagLabel.Font = Enum.Font.Code
+	elementTagLabel.TextSize = 10
+	elementTagLabel.TextColor3 = PALETTE.TextMuted
+	elementTagLabel.Text = "EMPTY SLOT"
+	elementTagLabel.ZIndex = 3
+	elementTagLabel.Parent = button
+
+	-- Short CT Skill Name (Flame / Stone Wall / Gale Dash).
+	local skillNameLabel = Instance.new("TextLabel")
+	skillNameLabel.Name = "SkillNameLabel"
+	skillNameLabel.BackgroundTransparency = 1
+	skillNameLabel.Position = UDim2.new(0, 5, 1, -21)
+	skillNameLabel.Size = UDim2.new(1, -10, 0, 16)
+	skillNameLabel.Font = Enum.Font.GothamBold
+	skillNameLabel.TextSize = 11
+	skillNameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	skillNameLabel.TextColor3 = PALETTE.TextMuted
+	skillNameLabel.Text = "Install at Pod"
+	skillNameLabel.ZIndex = 3
+	skillNameLabel.Parent = button
+
+	local stateNoticeLabel = Instance.new("TextLabel")
+	stateNoticeLabel.Name = "StateNotice"
+	stateNoticeLabel.BackgroundColor3 = Color3.fromHex("#280910")
+	stateNoticeLabel.BackgroundTransparency = 0.1
+	stateNoticeLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+	stateNoticeLabel.Position = UDim2.new(0.5, 0, 0.5, 0)
+	stateNoticeLabel.Size = UDim2.new(1, -8, 0, 18)
+	stateNoticeLabel.Font = Enum.Font.Code
+	stateNoticeLabel.TextSize = 9
+	stateNoticeLabel.TextColor3 = PALETTE.AccentDanger
+	stateNoticeLabel.Text = "CORRUPTED"
+	stateNoticeLabel.Visible = false
+	stateNoticeLabel.ZIndex = 6
+	stateNoticeLabel.Parent = button
+	addCorner(stateNoticeLabel, 4)
+
+	-- Cooldown sweep veil + numeric countdown overlay.
+	local cooldownVeil = Instance.new("Frame")
+	cooldownVeil.Name = "CooldownVeil"
+	cooldownVeil.BackgroundColor3 = Color3.fromHex("#04060B")
+	cooldownVeil.BackgroundTransparency = 0.42
+	cooldownVeil.Size = UDim2.new(1, 0, 1, 0)
+	cooldownVeil.ClipsDescendants = true
+	cooldownVeil.Visible = false
+	cooldownVeil.ZIndex = 7
+	cooldownVeil.Parent = button
+	addCorner(cooldownVeil, 9)
+
+	local cooldownSweepFill = Instance.new("Frame")
+	cooldownSweepFill.Name = "SweepFill"
+	cooldownSweepFill.BorderSizePixel = 0
+	cooldownSweepFill.AnchorPoint = Vector2.new(0, 1)
+	cooldownSweepFill.Position = UDim2.new(0, 0, 1, 0)
+	cooldownSweepFill.Size = UDim2.new(1, 0, 1, 0)
+	cooldownSweepFill.BackgroundColor3 = Color3.fromHex("#070A12")
+	cooldownSweepFill.BackgroundTransparency = 0.22
+	cooldownSweepFill.ZIndex = 8
+	cooldownSweepFill.Parent = cooldownVeil
+
+	local sweepTopLine = Instance.new("Frame")
+	sweepTopLine.Name = "SweepEdge"
+	sweepTopLine.BorderSizePixel = 0
+	sweepTopLine.BackgroundColor3 = PALETTE.AccentCyan
+	sweepTopLine.BackgroundTransparency = 0.25
+	sweepTopLine.Size = UDim2.new(1, 0, 0, 2)
+	sweepTopLine.ZIndex = 9
+	sweepTopLine.Parent = cooldownSweepFill
+
+	local cooldownTimeLabel = Instance.new("TextLabel")
+	cooldownTimeLabel.Name = "CooldownTimer"
+	cooldownTimeLabel.BackgroundTransparency = 1
+	cooldownTimeLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+	cooldownTimeLabel.Position = UDim2.new(0.5, 0, 0.5, 0)
+	cooldownTimeLabel.Size = UDim2.new(1, -8, 0, 26)
+	cooldownTimeLabel.Font = Enum.Font.Code
+	cooldownTimeLabel.TextSize = 18
+	cooldownTimeLabel.TextColor3 = PALETTE.TextPrimary
+	cooldownTimeLabel.TextStrokeTransparency = 0.4
+	cooldownTimeLabel.Text = "0.0"
+	cooldownTimeLabel.ZIndex = 10
+	cooldownTimeLabel.Parent = cooldownVeil
+
+	local flashOverlay = Instance.new("Frame")
+	flashOverlay.Name = "FlashOverlay"
+	flashOverlay.BorderSizePixel = 0
+	flashOverlay.BackgroundColor3 = PALETTE.AccentCyan
+	flashOverlay.BackgroundTransparency = 1
+	flashOverlay.Size = UDim2.new(1, 0, 1, 0)
+	flashOverlay.ZIndex = 11
+	flashOverlay.Parent = button
+	addCorner(flashOverlay, 9)
+
+	local card: SlotCard = {
+		SlotIndex = slotIndex,
+		Button = button,
+		Scale = scale,
+		OuterStroke = outerStroke,
+		TopRarityBar = topRarityBar,
+		ElementEmblemFrame = emblemFrame,
+		ElementEmblemStroke = emblemStroke,
+		ElementGlyphLabel = glyphLabel,
+		ElementTagLabel = elementTagLabel,
+		SkillNameLabel = skillNameLabel,
+		KeybindBadge = keybindBadge,
+		KeybindLabel = keybindLabel,
+		DeliveryBadgeLabel = deliveryLabel,
+		StateNoticeLabel = stateNoticeLabel,
+		CooldownVeil = cooldownVeil,
+		CooldownSweepFill = cooldownSweepFill,
+		CooldownTimeLabel = cooldownTimeLabel,
+		FlashOverlay = flashOverlay,
+		BoundUuid = nil,
+		BoundItemId = nil,
+		BaseRarityColor = PALETTE.BorderDim,
+		IsInstalled = false,
+		IsCorrupted = false,
+		CooldownStartServerTime = 0,
+		CooldownEndServerTime = 0,
+		CooldownTotalDuration = 1,
+		WasCoolingDown = false,
+	}
+
+	button.MouseEnter:Connect(function()
+		if card.IsInstalled and not card.IsCorrupted then
+			TweenService:Create(
+				button,
+				TweenInfo.new(Config.UI.HoverTweenSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ BackgroundColor3 = PALETTE.SurfaceElevated }
+			):Play()
+		end
+	end)
+
+	button.MouseLeave:Connect(function()
+		local targetBg = if card.IsInstalled then PALETTE.SurfaceSlot else PALETTE.SurfaceSlotEmpty
+		TweenService:Create(
+			button,
+			TweenInfo.new(Config.UI.HoverTweenSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ BackgroundColor3 = targetBg }
+		):Play()
+	end)
+
+	-- Direct touch & mouse button activation: on Mobile touch devices, prefer center-camera raycast instead of finger coordinates on the bottom HUD button!
+	button.Activated:Connect(function(inputObject: InputObject)
+		local isTouch = inputObject.UserInputType == Enum.UserInputType.Touch or isTouchLayoutPreferred()
+		InputController:RequestUseSkill(slotIndex, isTouch)
+	end)
+
+	return card
+end
+
+local function buildProceduralSkillHUD()
+	if localPlayer == nil then
+		return
+	end
+	local playerGui = localPlayer:WaitForChild("PlayerGui") :: PlayerGui
+
+	local oldOverlay = playerGui:FindFirstChild("AetherStatusOverlayGui")
+	if oldOverlay ~= nil then
+		oldOverlay:Destroy()
+	end
+	local oldHud = playerGui:FindFirstChild("AetherSkillHudGui")
+	if oldHud ~= nil then
+		oldHud:Destroy()
+	end
+
+	-- 1. Full-screen Duststorm blind/obscure vignette ScreenGui (ignores topbar inset so edges cover entire viewport).
+	local overlayGui = Instance.new("ScreenGui")
+	overlayGui.Name = "AetherStatusOverlayGui"
+	overlayGui.ResetOnSpawn = false
+	overlayGui.IgnoreGuiInset = true
+	overlayGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	overlayGui.DisplayOrder = 6
+	overlayGui.Parent = playerGui
+	overlayScreenGui = overlayGui
+
+	local dustRoot = Instance.new("Frame")
+	dustRoot.Name = "DuststormOverlay"
+	dustRoot.BackgroundTransparency = 1
+	dustRoot.Size = UDim2.new(1, 0, 1, 0)
+	dustRoot.Visible = false
+	dustRoot.Active = false
+	dustRoot.Parent = overlayGui
+	duststormRootFrame = dustRoot
+
+	local haze = Instance.new("Frame")
+	haze.Name = "SandHaze"
+	haze.BorderSizePixel = 0
+	haze.BackgroundColor3 = PALETTE.DuststormSand
+	haze.BackgroundTransparency = 1
+	haze.Size = UDim2.new(1, 0, 1, 0)
+	haze.Active = false
+	haze.Parent = dustRoot
+	duststormHazeLayer = haze
+
+	local hazeGrad = Instance.new("UIGradient")
+	hazeGrad.Rotation = 90
+	hazeGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromHex("#473520")),
+		ColorSequenceKeypoint.new(0.5, Color3.fromHex("#8F6E42")),
+		ColorSequenceKeypoint.new(1, Color3.fromHex("#362716")),
+	})
+	hazeGrad.Parent = haze
+
+	table.clear(duststormEdgeFrames)
+	table.insert(
+		duststormEdgeFrames,
+		createVignetteEdge(dustRoot, "TopEdge", Vector2.new(0, 0), UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0.28, 0), 90)
+	)
+	table.insert(
+		duststormEdgeFrames,
+		createVignetteEdge(dustRoot, "BottomEdge", Vector2.new(0, 1), UDim2.new(0, 0, 1, 0), UDim2.new(1, 0, 0.32, 0), 270)
+	)
+	table.insert(
+		duststormEdgeFrames,
+		createVignetteEdge(dustRoot, "LeftEdge", Vector2.new(0, 0), UDim2.new(0, 0, 0, 0), UDim2.new(0.24, 0, 1, 0), 0)
+	)
+	table.insert(
+		duststormEdgeFrames,
+		createVignetteEdge(dustRoot, "RightEdge", Vector2.new(1, 0), UDim2.new(1, 0, 0, 0), UDim2.new(0.24, 0, 1, 0), 180)
+	)
+
+	local dustWarn = Instance.new("TextLabel")
+	dustWarn.Name = "DuststormAlert"
+	dustWarn.BackgroundTransparency = 1
+	dustWarn.AnchorPoint = Vector2.new(0.5, 0)
+	dustWarn.Position = UDim2.new(0.5, 0, 0.14, 0)
+	dustWarn.Size = UDim2.new(0, 380, 0, 26)
+	dustWarn.Font = Enum.Font.Code
+	dustWarn.TextSize = 14
+	dustWarn.TextColor3 = Color3.fromHex("#FFE0B2")
+	dustWarn.TextStrokeTransparency = 0.45
+	dustWarn.TextTransparency = 1
+	dustWarn.Text = "DUSTSTORM  •  VISION OBSCURED"
+	dustWarn.Parent = dustRoot
+	duststormWarningLabel = dustWarn
+
+	-- Subtle center aiming reticle for Mobile touch / Shift-Lock players (matches Config.UI.MobileCenterAimVerticalBias).
+	local crosshair = Instance.new("Frame")
+	crosshair.Name = "AimReticle"
+	crosshair.AnchorPoint = Vector2.new(0.5, 0.5)
+	crosshair.Position = UDim2.new(0.5, 0, Config.UI.MobileCenterAimVerticalBias, 0)
+	crosshair.Size = UDim2.new(0, 16, 0, 16)
+	crosshair.BackgroundTransparency = 1
+	crosshair.Visible = isTouchLayoutPreferred()
+	crosshair.Active = false
+	crosshair.Parent = overlayGui
+	mobileCrosshairFrame = crosshair
+
+	local reticleRing = Instance.new("Frame")
+	reticleRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	reticleRing.Position = UDim2.new(0.5, 0, 0.5, 0)
+	reticleRing.Size = UDim2.new(0, 12, 0, 12)
+	reticleRing.BackgroundTransparency = 1
+	reticleRing.Parent = crosshair
+	addCorner(reticleRing, 99)
+	addStroke(reticleRing, PALETTE.TextPrimary, 1.2, 0.45)
+
+	local reticleDot = Instance.new("Frame")
+	reticleDot.BorderSizePixel = 0
+	reticleDot.AnchorPoint = Vector2.new(0.5, 0.5)
+	reticleDot.Position = UDim2.new(0.5, 0, 0.5, 0)
+	reticleDot.Size = UDim2.new(0, 3, 0, 3)
+	reticleDot.BackgroundColor3 = PALETTE.AccentCyan
+	reticleDot.BackgroundTransparency = 0.2
+	reticleDot.Parent = crosshair
+	addCorner(reticleDot, 99)
+
+	-- 2. Bottom Skill Action Bar & Active Status HUD ScreenGui.
+	local hudGui = Instance.new("ScreenGui")
+	hudGui.Name = "AetherSkillHudGui"
+	hudGui.ResetOnSpawn = false
+	hudGui.IgnoreGuiInset = false
+	hudGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	hudGui.DisplayOrder = 10
+	hudGui.Parent = playerGui
+	hudScreenGui = hudGui
+
+	local isTouch = isTouchLayoutPreferred()
+	local barWidth = if isTouch then (Config.CTSlots * 100) + 18 else (Config.CTSlots * 94) + 18
+	local barHeight = if isTouch then 106 else 98
+	-- Keep clean clearance above the bottom edge (and comfortable reach on Mobile without colliding with left thumbstick).
+	local barBottomOffset = if isTouch then -18 else -14
+
+	local barDock = Instance.new("Frame")
+	barDock.Name = "SkillActionBar"
+	barDock.AnchorPoint = Vector2.new(0.5, 1)
+	barDock.Position = UDim2.new(0.5, 0, 1, barBottomOffset)
+	barDock.Size = UDim2.new(0, barWidth, 0, barHeight)
+	barDock.BackgroundColor3 = PALETTE.SurfacePrimary
+	barDock.BackgroundTransparency = 0.16
+	barDock.Parent = hudGui
+	addCorner(barDock, 12)
+	addStroke(barDock, PALETTE.BorderDim, 1.2, 0.25)
+	actionBarContainer = barDock
+
+	local slotsHolder = Instance.new("Frame")
+	slotsHolder.Name = "SlotsHolder"
+	slotsHolder.BackgroundTransparency = 1
+	slotsHolder.Size = UDim2.new(1, -16, 1, -12)
+	slotsHolder.Position = UDim2.new(0, 8, 0, 6)
+	slotsHolder.Parent = barDock
+
+	local slotsLayout = Instance.new("UIListLayout")
+	slotsLayout.FillDirection = Enum.FillDirection.Horizontal
+	slotsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	slotsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	slotsLayout.Padding = UDim.new(0, 8)
+	slotsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	slotsLayout.Parent = slotsHolder
+
+	table.clear(slotCards)
+	for slotIndex = 1, Config.CTSlots do
+		slotCards[slotIndex] = createSlotCard(slotsHolder, slotIndex, isTouch)
+	end
+
+	-- Transient feedback banner directly above the Action Bar (Empty slot / Corrupted / On Cooldown).
+	local feedbackLabel = Instance.new("TextLabel")
+	feedbackLabel.Name = "FeedbackNotice"
+	feedbackLabel.BackgroundTransparency = 1
+	feedbackLabel.AnchorPoint = Vector2.new(0.5, 1)
+	feedbackLabel.Position = UDim2.new(0.5, 0, 0, -6)
+	feedbackLabel.Size = UDim2.new(0, 320, 0, 18)
+	feedbackLabel.Font = Enum.Font.Code
+	feedbackLabel.TextSize = 11
+	feedbackLabel.TextColor3 = PALETTE.AccentWarning
+	feedbackLabel.TextStrokeTransparency = 0.5
+	feedbackLabel.Visible = false
+	feedbackLabel.Text = ""
+	feedbackLabel.Parent = barDock
+	feedbackBannerLabel = feedbackLabel
+
+	-- Active status row stacked cleanly above the Action Bar & feedback text.
+	local statusRow = Instance.new("Frame")
+	statusRow.Name = "ActiveStatusRow"
+	statusRow.AnchorPoint = Vector2.new(0.5, 1)
+	statusRow.Position = UDim2.new(0.5, 0, 1, barBottomOffset - barHeight - 24)
+	statusRow.Size = UDim2.new(0, 480, 0, 32)
+	statusRow.BackgroundTransparency = 1
+	statusRow.Parent = hudGui
+	statusRowContainer = statusRow
+
+	local statusLayout = Instance.new("UIListLayout")
+	statusLayout.FillDirection = Enum.FillDirection.Horizontal
+	statusLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	statusLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	statusLayout.Padding = UDim.new(0, 8)
+	statusLayout.Parent = statusRow
+end
+
+local function handleCastAttemptFeedback(slotIndex: number, accepted: boolean, reason: InputController.CastAttemptReason)
+	local card = slotCards[slotIndex]
+	if card == nil then
+		return
+	end
+
+	if accepted then
+		pulseSlotFeedback(card, card.BaseRarityColor, false)
+		return
+	end
+
+	if reason == "Empty" then
+		pulseSlotFeedback(card, PALETTE.AccentWarning, true)
+		showFeedbackNotice(`SLOT {slotIndex} EMPTY — INSTALL CT AT CITADEL POD`, PALETTE.AccentWarning)
+	elseif reason == "Corrupted" then
+		pulseSlotFeedback(card, PALETTE.AccentDanger, true)
+		showFeedbackNotice(`SLOT {slotIndex} CT CORRUPTED — REPAIR WITH NANO-KIT`, PALETTE.AccentDanger)
+	elseif reason == "Cooldown" then
+		pulseSlotFeedback(card, PALETTE.AccentDanger, true)
+		local rem = math.max(0, card.CooldownEndServerTime - Workspace:GetServerTimeNow())
+		showFeedbackNotice(string.format("SLOT %d RECHARGING (%.1fs)", slotIndex, rem), PALETTE.TextSecondary)
+	end
+end
+
+local function handleIncomingStatus(incomingName: any, incomingDuration: any)
+	if type(incomingName) ~= "string" or incomingName == "" or string.len(incomingName) > 48 then
+		return
+	end
+	if type(incomingDuration) ~= "number" or not isFiniteNumber(incomingDuration) or incomingDuration <= 0 then
+		return
+	end
+
+	createOrRefreshStatusPill(incomingName, incomingDuration)
+end
+
+function SkillHUDController:Init(controllers: { [string]: any })
+	if isInitialized then
+		return
+	end
+	isInitialized = true
+
+	local invCandidate = controllers["InventoryUIController"]
+	if type(invCandidate) == "table" then
+		inventoryUI = invCandidate :: InventoryUITarget
+	end
+
+	local remotesFolder = ReplicatedStorage:WaitForChild("Remotes") :: Folder
+	applyStatusRemote = remotesFolder:WaitForChild("ApplyStatus") :: RemoteEvent
+
+	buildProceduralSkillHUD()
+end
+
+function SkillHUDController:Start()
+	if isStarted then
+		return
+	end
+	isStarted = true
+
+	ProfileController:OnProfileUpdated(function(snapshot: ProfileSnapshot)
+		currentSnapshot = snapshot
+		renderAllSlots()
+	end)
+
+	InputController:OnSkillCastAttempt(handleCastAttemptFeedback)
+
+	for slotIndex = 1, Config.CTSlots do
+		local attrName = `CTCooldownEnd_{slotIndex}`
+		localPlayer:GetAttributeChangedSignal(attrName):Connect(function()
+			syncSlotCooldownFromAttribute(slotIndex)
+		end)
+		syncSlotCooldownFromAttribute(slotIndex)
+	end
+
+	local statusRemote = applyStatusRemote
+	if statusRemote ~= nil then
+		statusRemote.OnClientEvent:Connect(handleIncomingStatus)
+	end
+
+	localPlayer.CharacterAdded:Connect(function()
+		clearAllStatuses()
+	end)
+
+	RunService.RenderStepped:Connect(updateCooldownsAndStatusesStep)
+end
+
+return SkillHUDController

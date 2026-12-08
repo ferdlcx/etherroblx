@@ -9,6 +9,7 @@ local PRIORITY_ORDER: { [string]: number } = {
 	ProfileController = 1,
 	InventoryUIController = 2,
 	InputController = 3,
+	SkillHUDController = 4,
 }
 
 for _, module in controllersFolder:GetChildren() do
