@@ -1,5 +1,5 @@
 --!strict
--- Client input & aiming dispatcher: PC Hold-to-Aim / Quick-Cast (<0.15s) / Right-Click Cancel + Mobile Touch Drag-Joystick aiming, sending UseSkill(slotIndex, targetPosition).
+-- Client input & MOBA analog aiming dispatcher: HUD Hold-and-Drag Virtual Analog (Mobile Touch + PC Mouse Drag) with Cancel [X] & Auto-Target Quick-Cast, plus PC 1/2/3 Hold-to-Aim / Quick-Cast / Right-Click Cancel, sending UseSkill(slotIndex, targetPosition).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -33,11 +33,12 @@ type CastAttemptListener = (slotIndex: number, accepted: boolean, reason: CastAt
 type AimStateListener = (slotIndex: number?, isCancelling: boolean) -> ()
 
 type ActiveAimState = {
-	Mode: "PC" | "Touch",
+	Mode: "PC" | "Analog",
 	SlotIndex: number,
 	KeyCode: Enum.KeyCode?,
 	ItemId: string,
 	Element: ItemTypes.Element,
+	Profile: AimPreviewController.AimProfile,
 	StartedAt: number,
 	PreviewShown: boolean,
 	LastTargetPosition: Vector3?,
@@ -124,6 +125,127 @@ local function buildAimRaycastParams(character: Model): RaycastParams
 	rayParams.FilterDescendantsInstances = exclusions
 	rayParams.IgnoreWater = true
 	return rayParams
+end
+
+local function buildTargetOverlapParams(character: Model): OverlapParams
+	local overlapParams = OverlapParams.new()
+	overlapParams.FilterType = Enum.RaycastFilterType.Exclude
+	local exclusions: { Instance } = { character }
+	local effectsFolder = Workspace:FindFirstChild("AetherCombatEffects")
+	if effectsFolder ~= nil then
+		table.insert(exclusions, effectsFolder)
+	end
+	local previewFolder = Workspace:FindFirstChild("AetherAimPreview")
+	if previewFolder ~= nil then
+		table.insert(exclusions, previewFolder)
+	end
+	overlapParams.FilterDescendantsInstances = exclusions
+	return overlapParams
+end
+
+local function getCharacterFlatForward(rootPart: BasePart): Vector3
+	local look = rootPart.CFrame.LookVector
+	local flatLook = Vector3.new(look.X, 0, look.Z)
+	if flatLook.Magnitude > 0.01 then
+		return flatLook.Unit
+	end
+	return Vector3.new(0, 0, -1)
+end
+
+local function getCameraHorizontalBasis(rootPart: BasePart): (Vector3, Vector3)
+	local camera = Workspace.CurrentCamera
+	if camera ~= nil then
+		local right = camera.CFrame.RightVector
+		local flatR = Vector3.new(right.X, 0, right.Z)
+		local camRightFlat = if flatR.Magnitude > 0.001 then flatR.Unit else Vector3.new(1, 0, 0)
+
+		local look = camera.CFrame.LookVector
+		local flatL = Vector3.new(look.X, 0, look.Z)
+		local camLookFlat: Vector3
+		if flatL.Magnitude > 0.01 then
+			camLookFlat = flatL.Unit
+		else
+			-- Top-down camera pitch fallback: camera UpVector projected onto XZ points toward top of screen.
+			local up = camera.CFrame.UpVector
+			local flatU = Vector3.new(up.X, 0, up.Z)
+			camLookFlat = if flatU.Magnitude > 0.001
+				then flatU.Unit
+				else Vector3.new(-camRightFlat.Z, 0, camRightFlat.X)
+		end
+		return camRightFlat, camLookFlat
+	end
+
+	local camLookFlat = getCharacterFlatForward(rootPart)
+	local camRightFlat = Vector3.new(-camLookFlat.Z, 0, camLookFlat.X)
+	return camRightFlat, camLookFlat
+end
+
+local function isLocalPlayerInSafeZone(): boolean
+	return localPlayer:GetAttribute("InSafeZone") == true
+		or localPlayer:GetAttribute("SafeZone") == true
+		or localPlayer:GetAttribute("ZonePvP") == false
+end
+
+local function findBestAutoTargetPosition(character: Model, rootPart: BasePart, maxRange: number): Vector3?
+	local origin = rootPart.Position
+	local forward = getCharacterFlatForward(rootPart)
+	local overlapParams = buildTargetOverlapParams(character)
+	local nearbyParts = Workspace:GetPartBoundsInRadius(origin, maxRange + 2, overlapParams)
+
+	local seenModels: { [Model]: boolean } = {}
+	local bestPos: Vector3? = nil
+	local bestScore = math.huge
+	local inSafeZone = isLocalPlayerInSafeZone()
+
+	for _, part in nearbyParts do
+		local model = part:FindFirstAncestorOfClass("Model")
+		if model ~= nil and model ~= character and not seenModels[model] then
+			seenModels[model] = true
+			local humanoid = model:FindFirstChildOfClass("Humanoid")
+			local targetRoot = model:FindFirstChild("HumanoidRootPart")
+			if
+				humanoid ~= nil
+				and humanoid.Health > 0
+				and humanoid.MaxHealth > 0
+				and targetRoot ~= nil
+				and targetRoot:IsA("BasePart")
+				and model:FindFirstChildOfClass("ForceField") == nil
+			then
+				local targetPlayer = Players:GetPlayerFromCharacter(model)
+				local canTarget = true
+				if targetPlayer ~= nil then
+					if
+						inSafeZone
+						or targetPlayer:GetAttribute("InSafeZone") == true
+						or targetPlayer:GetAttribute("SafeZone") == true
+						or targetPlayer:GetAttribute("ZonePvP") == false
+					then
+						canTarget = false
+					end
+				end
+
+				if canTarget then
+					local flatDelta = Vector3.new(
+						targetRoot.Position.X - origin.X,
+						0,
+						targetRoot.Position.Z - origin.Z
+					)
+					local dist = flatDelta.Magnitude
+					if dist > 0.05 and dist <= maxRange then
+						local align = flatDelta.Unit:Dot(forward)
+						local mobBonus = if targetPlayer == nil then -2.5 else 0
+						local score = dist - (align * 4.5) + mobBonus
+						if score < bestScore then
+							bestScore = score
+							bestPos = targetRoot.Position
+						end
+					end
+				end
+			end
+		end
+	end
+
+	return bestPos
 end
 
 local function getAliveCharacterRoot(): (Model?, BasePart?)
@@ -251,56 +373,118 @@ function InputController:ComputeAimTargetPosition(preferCenterRay: boolean?): Ve
 	return targetWorldPos
 end
 
+function InputController:ComputeQuickCastTargetPosition(profile: AimPreviewController.AimProfile): Vector3?
+	local character, rootPart = getAliveCharacterRoot()
+	if character == nil or rootPart == nil then
+		return nil
+	end
+
+	local origin = rootPart.Position
+	local effectiveMaxRange = math.min(math.max(4, profile.Range), Config.Combat.MaxAimDistance)
+	local autoTargetPos = findBestAutoTargetPosition(character, rootPart, effectiveMaxRange)
+
+	local flatDir: Vector3
+	local targetDist: number
+	if autoTargetPos ~= nil then
+		local flatDelta = Vector3.new(autoTargetPos.X - origin.X, 0, autoTargetPos.Z - origin.Z)
+		flatDir = if flatDelta.Magnitude > 0.05 then flatDelta.Unit else getCharacterFlatForward(rootPart)
+		if profile.Kind == "Wall" then
+			targetDist = math.clamp(flatDelta.Magnitude, 1.5, effectiveMaxRange)
+		else
+			targetDist = effectiveMaxRange
+		end
+	else
+		flatDir = getCharacterFlatForward(rootPart)
+		if profile.Kind == "Wall" then
+			targetDist = math.clamp(effectiveMaxRange * 0.45, 6, effectiveMaxRange)
+		else
+			targetDist = effectiveMaxRange
+		end
+	end
+
+	local rawPos = origin + (flatDir * targetDist)
+	local groundY = AimPreviewController:SampleGroundY(rawPos, origin.Y - 2.8)
+	return Vector3.new(rawPos.X, groundY, rawPos.Z)
+end
+
+function InputController:ComputeAnalogDragTargetPosition(
+	dragOffset: Vector2,
+	maxDragRadius: number,
+	deadzonePixels: number,
+	profile: AimPreviewController.AimProfile,
+	hasDragged: boolean,
+	fallbackWorldDir: Vector3?
+): (Vector3?, Vector3?, number)
+	local _, rootPart = getAliveCharacterRoot()
+	if rootPart == nil then
+		return nil, fallbackWorldDir, 0
+	end
+
+	local dragMagnitude = dragOffset.Magnitude
+	if not hasDragged and dragMagnitude < deadzonePixels then
+		-- Tap / pre-drag neutral state aims toward nearest valid target or character forward.
+		return self:ComputeQuickCastTargetPosition(profile), fallbackWorldDir, 0
+	end
+
+	local origin = rootPart.Position
+	local camRightFlat, camLookFlat = getCameraHorizontalBasis(rootPart)
+
+	-- Map 2D analog pull (+X right, -Y up/forward) onto camera-relative horizontal world XZ plane.
+	local rawWorldDir = (camRightFlat * dragOffset.X) + (camLookFlat * (-dragOffset.Y))
+	local unitDir: Vector3
+	if dragMagnitude > 1.5 and isFiniteVector3(rawWorldDir) and rawWorldDir.Magnitude > 0.001 then
+		unitDir = rawWorldDir.Unit
+	elseif fallbackWorldDir ~= nil and isFiniteVector3(fallbackWorldDir) and fallbackWorldDir.Magnitude > 0.001 then
+		unitDir = fallbackWorldDir.Unit
+	else
+		unitDir = getCharacterFlatForward(rootPart)
+	end
+
+	local effectiveMaxRange = math.min(math.max(4, profile.Range), Config.Combat.MaxAimDistance)
+	local denom = math.max(1, maxDragRadius - deadzonePixels)
+	local dragRatio = math.clamp((dragMagnitude - deadzonePixels) / denom, 0, 1)
+
+	-- Placement skills (e.g. ct_stone_wall_01) scale 0..MaxRange with dragRatio; directional skills (ct_flame_01 / ct_gale_dash_01) project full direction.
+	local targetDist: number
+	if profile.Kind == "Wall" then
+		targetDist = math.max(0.5, effectiveMaxRange * dragRatio)
+	else
+		targetDist = effectiveMaxRange
+	end
+
+	local rawPos = origin + (unitDir * targetDist)
+	local groundY = AimPreviewController:SampleGroundY(rawPos, origin.Y - 2.8)
+	return Vector3.new(rawPos.X, groundY, rawPos.Z), unitDir, dragRatio
+end
+
 function InputController:ComputeTouchDragTargetPosition(
 	dragOffset: Vector2,
 	maxDragRadius: number,
 	skillRange: number,
 	deadzonePixels: number
 ): Vector3?
-	local _, rootPart = getAliveCharacterRoot()
-	if rootPart == nil then
-		return nil
-	end
-
-	local dragMagnitude = dragOffset.Magnitude
-	if dragMagnitude < deadzonePixels then
-		-- Quick tap / minimal drag falls back to center-camera aiming for instant responsiveness.
-		return self:ComputeAimTargetPosition(true)
-	end
-
-	local origin = rootPart.Position
-	local camera = Workspace.CurrentCamera
-	local camLookFlat: Vector3
-	local camRightFlat: Vector3
-	if camera ~= nil then
-		local look = camera.CFrame.LookVector
-		local flatL = Vector3.new(look.X, 0, look.Z)
-		camLookFlat = if flatL.Magnitude > 0.01 then flatL.Unit else Vector3.new(0, 0, -1)
-
-		local right = camera.CFrame.RightVector
-		local flatR = Vector3.new(right.X, 0, right.Z)
-		camRightFlat = if flatR.Magnitude > 0.01 then flatR.Unit else Vector3.new(1, 0, 0)
-	else
-		local look = rootPart.CFrame.LookVector
-		local flatL = Vector3.new(look.X, 0, look.Z)
-		camLookFlat = if flatL.Magnitude > 0.01 then flatL.Unit else Vector3.new(0, 0, -1)
-		camRightFlat = Vector3.new(-camLookFlat.Z, 0, camLookFlat.X)
-	end
-
-	-- Map 2D screen drag (+X right, -Y up/forward) onto camera-relative world XZ plane.
-	local worldDir = (camRightFlat * dragOffset.X) + (camLookFlat * (-dragOffset.Y))
-	if not isFiniteVector3(worldDir) or worldDir.Magnitude <= 0.001 then
-		return self:ComputeAimTargetPosition(true)
-	end
-
-	local effectiveMaxRange = math.min(math.max(4, skillRange), Config.Combat.MaxAimDistance)
-	local denom = math.max(1, maxDragRadius - deadzonePixels)
-	local dragRatio = math.clamp((dragMagnitude - deadzonePixels) / denom, 0.15, 1)
-	local targetDist = effectiveMaxRange * dragRatio
-
-	local rawPos = origin + (worldDir.Unit * targetDist)
-	local groundY = AimPreviewController:SampleGroundY(rawPos, origin.Y - 2.8)
-	return Vector3.new(rawPos.X, groundY, rawPos.Z)
+	local current = activeAim
+	local profile: AimPreviewController.AimProfile = if current ~= nil
+		then current.Profile
+		else {
+			SkillId = "",
+			Kind = "Line",
+			Element = "PYRO",
+			Range = skillRange,
+			Radius = 3,
+			WallWidth = 0,
+			WallHeight = 0,
+			WallDepth = 0,
+		}
+	local targetPos = self:ComputeAnalogDragTargetPosition(
+		dragOffset,
+		maxDragRadius,
+		deadzonePixels,
+		profile,
+		dragOffset.Magnitude >= deadzonePixels,
+		nil
+	)
+	return targetPos
 end
 
 function InputController:GetSlotRemainingCooldown(slotIndex: number): number
@@ -351,8 +535,15 @@ function InputController:BeginPCAim(slotIndex: number, keyCode: Enum.KeyCode): b
 		return false
 	end
 
+	if activeAim ~= nil then
+		activeAim = nil
+		AimPreviewController:Hide()
+		notifyAimStateChanged(nil, false)
+	end
+
 	local itemId = if ctItem ~= nil then ctItem.Id else ""
 	local element: ItemTypes.Element = if ctItem ~= nil then ctItem.Element else "PYRO"
+	local profile = AimPreviewController:GetAimProfile(itemId, element)
 	local initialTarget = self:ComputeAimTargetPosition(false)
 
 	activeAim = {
@@ -361,6 +552,7 @@ function InputController:BeginPCAim(slotIndex: number, keyCode: Enum.KeyCode): b
 		KeyCode = keyCode,
 		ItemId = itemId,
 		Element = element,
+		Profile = profile,
 		StartedAt = os.clock(),
 		PreviewShown = false,
 		LastTargetPosition = initialTarget,
@@ -371,7 +563,7 @@ function InputController:BeginPCAim(slotIndex: number, keyCode: Enum.KeyCode): b
 	return true
 end
 
-function InputController:BeginTouchAim(slotIndex: number): (boolean, AimPreviewController.AimProfile?)
+function InputController:BeginAnalogAim(slotIndex: number): (boolean, AimPreviewController.AimProfile?)
 	local ok, reason, ctItem = validateSlotPrecheck(slotIndex)
 	if not ok then
 		if reason ~= nil then
@@ -380,17 +572,24 @@ function InputController:BeginTouchAim(slotIndex: number): (boolean, AimPreviewC
 		return false, nil
 	end
 
+	if activeAim ~= nil then
+		activeAim = nil
+		AimPreviewController:Hide()
+		notifyAimStateChanged(nil, false)
+	end
+
 	local itemId = if ctItem ~= nil then ctItem.Id else ""
 	local element: ItemTypes.Element = if ctItem ~= nil then ctItem.Element else "PYRO"
 	local profile = AimPreviewController:GetAimProfile(itemId, element)
-	local initialTarget = self:ComputeAimTargetPosition(true)
+	local initialTarget = self:ComputeQuickCastTargetPosition(profile)
 
 	activeAim = {
-		Mode = "Touch",
+		Mode = "Analog",
 		SlotIndex = slotIndex,
 		KeyCode = nil,
 		ItemId = itemId,
 		Element = element,
+		Profile = profile,
 		StartedAt = os.clock(),
 		PreviewShown = true,
 		LastTargetPosition = initialTarget,
@@ -405,9 +604,9 @@ function InputController:BeginTouchAim(slotIndex: number): (boolean, AimPreviewC
 	return true, profile
 end
 
-function InputController:UpdateTouchAim(targetPosition: Vector3?, isCancelling: boolean)
+function InputController:UpdateAnalogAim(targetPosition: Vector3?, isCancelling: boolean)
 	local current = activeAim
-	if current == nil or current.Mode ~= "Touch" then
+	if current == nil or current.Mode ~= "Analog" then
 		return
 	end
 
@@ -426,22 +625,37 @@ function InputController:UpdateTouchAim(targetPosition: Vector3?, isCancelling: 
 	end
 end
 
-function InputController:CommitTouchAim(targetPosition: Vector3?): boolean
+function InputController:CommitAnalogAim(targetPosition: Vector3?): boolean
 	local current = activeAim
-	if current == nil or current.Mode ~= "Touch" then
+	if current == nil or current.Mode ~= "Analog" then
 		return false
 	end
 
 	local slotIndex = current.SlotIndex
+	local profile = current.Profile
 	local finalTarget = if targetPosition ~= nil and isFiniteVector3(targetPosition)
 		then targetPosition
-		else current.LastTargetPosition
+		elseif current.LastTargetPosition ~= nil and isFiniteVector3(current.LastTargetPosition)
+			then current.LastTargetPosition
+		else self:ComputeQuickCastTargetPosition(profile)
 
 	activeAim = nil
 	AimPreviewController:Hide()
 	notifyAimStateChanged(nil, false)
 
 	return self:RequestUseSkill(slotIndex, true, finalTarget)
+end
+
+function InputController:BeginTouchAim(slotIndex: number): (boolean, AimPreviewController.AimProfile?)
+	return self:BeginAnalogAim(slotIndex)
+end
+
+function InputController:UpdateTouchAim(targetPosition: Vector3?, isCancelling: boolean)
+	self:UpdateAnalogAim(targetPosition, isCancelling)
+end
+
+function InputController:CommitTouchAim(targetPosition: Vector3?): boolean
+	return self:CommitAnalogAim(targetPosition)
 end
 
 function InputController:RequestUseSkill(
@@ -548,10 +762,9 @@ function InputController:Start()
 			return
 		end
 
-		-- Right-click while holding a PC skill hotkey immediately cancels aiming.
+		-- Right-click while holding a PC skill hotkey or mouse-dragging a HUD analog button immediately cancels aiming.
 		if input.UserInputType == Enum.UserInputType.MouseButton2 then
-			local current = activeAim
-			if current ~= nil and current.Mode == "PC" then
+			if activeAim ~= nil then
 				self:CancelAim()
 			end
 			return

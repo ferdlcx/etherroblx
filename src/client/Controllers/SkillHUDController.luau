@@ -1,5 +1,5 @@
 --!strict
--- Procedural Clean HxH Adventure / Greed Island Skill Card Deck HUD (PC + Mobile touch cards), smooth cooldown sweep, active status badges, and Duststorm blind screen overlay.
+-- Procedural Clean HxH Adventure / Greed Island Skill Card Deck HUD (PC + Mobile MOBA Hold-and-Drag Virtual Analog + Cancel [X]), smooth cooldown sweep, active status badges, and Duststorm blind screen overlay.
 
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -15,6 +15,7 @@ local Enums = require(Shared:WaitForChild("Enums"))
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local ItemTypes = require(Shared:WaitForChild("ItemTypes"))
 
+local AimPreviewController = require(script.Parent:WaitForChild("AimPreviewController"))
 local InputController = require(script.Parent:WaitForChild("InputController"))
 local ProfileController = require(script.Parent:WaitForChild("ProfileController"))
 
@@ -77,17 +78,21 @@ type StatusVisualPreset = {
 	TriggersDuststormBlind: boolean,
 }
 
-type ActiveTouchDrag = {
+type ActiveAnalogDrag = {
 	SlotIndex: number,
-	InputObject: InputObject,
-	OriginPos: Vector2,
+	InputType: Enum.UserInputType,
+	TouchInputObject: InputObject?,
+	PressOriginPos: Vector2,
 	CurrentPos: Vector2,
-	SkillRange: number,
+	Profile: AimPreviewController.AimProfile,
+	AccentColor: Color3,
+	HasDragged: boolean,
+	LastWorldDir: Vector3?,
 	IsOverCancel: boolean,
 }
 
-local TOUCH_DRAG_RADIUS = 64
-local TOUCH_DEADZONE_PX = 10
+local ANALOG_DRAG_RADIUS = 62
+local ANALOG_DEADZONE_PX = 10
 local CANCEL_HIT_PADDING = 14
 
 local PALETTE = {
@@ -176,14 +181,19 @@ local actionBarContainer: Frame? = nil
 local statusRowContainer: Frame? = nil
 local feedbackBannerLabel: TextLabel? = nil
 local mobileCrosshairFrame: Frame? = nil
-local touchDragPadFrame: Frame? = nil
-local touchDragPadStroke: UIStroke? = nil
-local touchDragKnobFrame: Frame? = nil
-local touchCancelButton: Frame? = nil
-local touchCancelStroke: UIStroke? = nil
-local touchCancelLabel: TextLabel? = nil
+local analogPadFrame: Frame? = nil
+local analogPadStroke: UIStroke? = nil
+local analogDeadzoneStroke: UIStroke? = nil
+local analogStemFrame: Frame? = nil
+local analogKnobFrame: Frame? = nil
+local analogKnobStroke: UIStroke? = nil
+local analogCancelButton: Frame? = nil
+local analogCancelScale: UIScale? = nil
+local analogCancelStroke: UIStroke? = nil
+local analogCancelIconLabel: TextLabel? = nil
+local analogCancelCaptionLabel: TextLabel? = nil
 
-local activeTouchDrag: ActiveTouchDrag? = nil
+local activeAnalogDrag: ActiveAnalogDrag? = nil
 local currentAimingSlot: number? = nil
 local currentAimCancelling = false
 
@@ -338,93 +348,208 @@ local function refreshAimingSlotVisuals()
 	end
 end
 
-local function clearTouchDragUI()
-	activeTouchDrag = nil
-	if touchDragPadFrame ~= nil then
-		touchDragPadFrame.Visible = false
+local function clearAnalogDragUI()
+	activeAnalogDrag = nil
+	if analogPadFrame ~= nil then
+		analogPadFrame.Visible = false
 	end
-	if touchCancelButton ~= nil then
-		touchCancelButton.Visible = false
+	if analogStemFrame ~= nil then
+		analogStemFrame.Visible = false
+	end
+	if analogCancelButton ~= nil then
+		analogCancelButton.Visible = false
+	end
+	if analogCancelScale ~= nil then
+		analogCancelScale.Scale = 1
 	end
 end
 
+local function computeSlotButtonCenterLocal(slotIndex: number): Vector2?
+	local card = slotCards[slotIndex]
+	local hudGui = hudScreenGui
+	if card == nil then
+		return nil
+	end
+	local guiOrigin = if hudGui ~= nil then hudGui.AbsolutePosition else Vector2.zero
+	local absPos = card.Button.AbsolutePosition
+	local absSize = card.Button.AbsoluteSize
+	return (absPos - guiOrigin) + (absSize * 0.5)
+end
+
+local function updateCancelZonePosition()
+	local cancelFrame = analogCancelButton
+	local barDock = actionBarContainer
+	local hudGui = hudScreenGui
+	if cancelFrame == nil or barDock == nil or hudGui == nil then
+		return
+	end
+
+	local guiSize = hudGui.AbsoluteSize
+	local barWidth = barDock.AbsoluteSize.X
+	local barHeight = barDock.AbsoluteSize.Y
+	local isTouch = isTouchLayoutPreferred()
+	local barBottomOffset = if isTouch then -18 else -14
+
+	-- Place Cancel [X] to the upper-right of the Skill Card bar (MOBA layout) so straight-up forward aiming never collides with Cancel.
+	local desiredCenterX = (guiSize.X * 0.5) + (barWidth * 0.5) + 54
+	local clampedCenterX = if guiSize.X > 120
+		then math.clamp(desiredCenterX, 46, guiSize.X - 46)
+		else desiredCenterX
+	local centerOffsetFromMiddle = math.round(clampedCenterX - (guiSize.X * 0.5))
+	local bottomYOffset = barBottomOffset - barHeight - 24
+
+	cancelFrame.Position = UDim2.new(0.5, centerOffsetFromMiddle, 1, bottomYOffset)
+end
+
 local function isPointInsideCancelButton(screenPos: Vector2): boolean
-	local cancelFrame = touchCancelButton
+	local cancelFrame = analogCancelButton
 	if cancelFrame == nil or not cancelFrame.Visible then
 		return false
 	end
 	local absPos = cancelFrame.AbsolutePosition
 	local absSize = cancelFrame.AbsoluteSize
-	return screenPos.X >= (absPos.X - CANCEL_HIT_PADDING)
-		and screenPos.X <= (absPos.X + absSize.X + CANCEL_HIT_PADDING)
-		and screenPos.Y >= (absPos.Y - CANCEL_HIT_PADDING)
-		and screenPos.Y <= (absPos.Y + absSize.Y + CANCEL_HIT_PADDING)
+	local center = absPos + (absSize * 0.5)
+	local hitRadius = (math.max(absSize.X, absSize.Y) * 0.5) + CANCEL_HIT_PADDING
+	return (screenPos - center).Magnitude <= hitRadius
 end
 
-local function updateTouchDragVisualsAndAim(drag: ActiveTouchDrag)
-	local delta = drag.CurrentPos - drag.OriginPos
-	local clampedDelta = if delta.Magnitude > TOUCH_DRAG_RADIUS
-		then (delta.Unit * TOUCH_DRAG_RADIUS)
+local function resolveSlotAnalogAccentColor(slotIndex: number): Color3
+	local snapshot = currentSnapshot
+	if snapshot ~= nil then
+		local ctUuid = snapshot.Loadout.CT[tostring(slotIndex)]
+		if type(ctUuid) == "string" and ctUuid ~= "" then
+			local item = snapshot.Items[ctUuid]
+			if item ~= nil then
+				local elemVis = ItemCatalog.GetElementVisual(item.Element)
+				return elemVis.Color:Lerp(PALETTE.AccentGold, 0.3)
+			end
+		end
+	end
+	return PALETTE.AccentGold
+end
+
+local function updateAnalogDragVisualsAndAim(drag: ActiveAnalogDrag)
+	local pad = analogPadFrame
+	local buttonCenter = computeSlotButtonCenterLocal(drag.SlotIndex)
+	if pad ~= nil and buttonCenter ~= nil then
+		pad.Position = UDim2.fromOffset(math.round(buttonCenter.X), math.round(buttonCenter.Y))
+	end
+
+	local delta = drag.CurrentPos - drag.PressOriginPos
+	local dragMag = delta.Magnitude
+	if dragMag >= ANALOG_DEADZONE_PX then
+		drag.HasDragged = true
+	end
+
+	local clampedDelta = if dragMag > ANALOG_DRAG_RADIUS
+		then (delta.Unit * ANALOG_DRAG_RADIUS)
 		else delta
 
 	local overCancel = isPointInsideCancelButton(drag.CurrentPos)
 	drag.IsOverCancel = overCancel
 
-	if touchDragKnobFrame ~= nil then
-		touchDragKnobFrame.Position = UDim2.new(0.5, math.round(clampedDelta.X), 0.5, math.round(clampedDelta.Y))
-		touchDragKnobFrame.BackgroundColor3 = if overCancel then PALETTE.AccentDanger else PALETTE.AccentGold
+	local activeColor = if overCancel then PALETTE.AccentDanger else drag.AccentColor
+
+	if analogKnobFrame ~= nil then
+		analogKnobFrame.Position = UDim2.new(0.5, math.round(clampedDelta.X), 0.5, math.round(clampedDelta.Y))
+		analogKnobFrame.BackgroundColor3 = activeColor
 	end
-	if touchDragPadStroke ~= nil then
-		touchDragPadStroke.Color = if overCancel then PALETTE.AccentDanger else PALETTE.AccentGold
+	if analogKnobStroke ~= nil then
+		analogKnobStroke.Color = if overCancel then PALETTE.TextPrimary else PALETTE.AccentCream
 	end
-	if touchCancelButton ~= nil and touchCancelStroke ~= nil and touchCancelLabel ~= nil then
-		touchCancelButton.BackgroundColor3 = if overCancel then Color3.fromHex("#4D1822") else Color3.fromHex("#2B1C20")
-		touchCancelButton.BackgroundTransparency = if overCancel then 0.04 else 0.16
-		touchCancelStroke.Color = PALETTE.AccentDanger
-		touchCancelStroke.Thickness = if overCancel then 2.2 else 1.3
-		touchCancelLabel.TextColor3 = if overCancel then PALETTE.TextPrimary else PALETTE.AccentDanger
+	if analogPadStroke ~= nil then
+		analogPadStroke.Color = activeColor
+		analogPadStroke.Transparency = if overCancel then 0.04 else 0.14
+	end
+	if analogDeadzoneStroke ~= nil then
+		analogDeadzoneStroke.Color = activeColor
+	end
+	if analogStemFrame ~= nil then
+		local clampedLen = clampedDelta.Magnitude
+		if clampedLen > 6 then
+			local angleDeg = math.deg(math.atan2(clampedDelta.Y, clampedDelta.X))
+			analogStemFrame.Size = UDim2.fromOffset(math.round(clampedLen), 3)
+			analogStemFrame.Rotation = angleDeg
+			analogStemFrame.BackgroundColor3 = activeColor
+			analogStemFrame.Visible = true
+		else
+			analogStemFrame.Visible = false
+		end
 	end
 
-	local targetPos = InputController:ComputeTouchDragTargetPosition(
+	if analogCancelButton ~= nil and analogCancelStroke ~= nil and analogCancelIconLabel ~= nil then
+		analogCancelButton.BackgroundColor3 = if overCancel
+			then Color3.fromHex("#631A27")
+			else Color3.fromHex("#2B1C20")
+		analogCancelButton.BackgroundTransparency = if overCancel then 0.02 else 0.14
+		analogCancelStroke.Color = if overCancel then PALETTE.TextPrimary else PALETTE.AccentDanger
+		analogCancelStroke.Thickness = if overCancel then 2.4 else 1.6
+		analogCancelIconLabel.TextColor3 = if overCancel then PALETTE.TextPrimary else PALETTE.AccentDanger
+		if analogCancelCaptionLabel ~= nil then
+			analogCancelCaptionLabel.TextColor3 = if overCancel then PALETTE.TextPrimary else PALETTE.AccentDanger
+		end
+		if analogCancelScale ~= nil then
+			analogCancelScale.Scale = if overCancel then 1.12 else 1
+		end
+	end
+
+	local targetPos, resolvedWorldDir = InputController:ComputeAnalogDragTargetPosition(
 		delta,
-		TOUCH_DRAG_RADIUS,
-		drag.SkillRange,
-		TOUCH_DEADZONE_PX
+		ANALOG_DRAG_RADIUS,
+		ANALOG_DEADZONE_PX,
+		drag.Profile,
+		drag.HasDragged,
+		drag.LastWorldDir
 	)
-	InputController:UpdateTouchAim(targetPos, overCancel)
+	if resolvedWorldDir ~= nil then
+		drag.LastWorldDir = resolvedWorldDir
+	end
+	InputController:UpdateAnalogAim(targetPos, overCancel)
 end
 
-local function beginTouchDragOnSlot(slotIndex: number, inputObject: InputObject)
-	if activeTouchDrag ~= nil then
+local function beginAnalogDragOnSlot(slotIndex: number, inputObject: InputObject)
+	local inputType = inputObject.UserInputType
+	if inputType ~= Enum.UserInputType.Touch and inputType ~= Enum.UserInputType.MouseButton1 then
 		return
 	end
+	if activeAnalogDrag ~= nil then
+		clearAnalogDragUI()
+		InputController:CancelAim()
+	end
 
-	local ok, profile = InputController:BeginTouchAim(slotIndex)
+	local ok, profile = InputController:BeginAnalogAim(slotIndex)
 	if not ok or profile == nil then
 		return
 	end
 
 	local startPos = Vector2.new(inputObject.Position.X, inputObject.Position.Y)
-	local drag: ActiveTouchDrag = {
+	local drag: ActiveAnalogDrag = {
 		SlotIndex = slotIndex,
-		InputObject = inputObject,
-		OriginPos = startPos,
+		InputType = inputType,
+		TouchInputObject = if inputType == Enum.UserInputType.Touch then inputObject else nil,
+		PressOriginPos = startPos,
 		CurrentPos = startPos,
-		SkillRange = profile.Range,
+		Profile = profile,
+		AccentColor = resolveSlotAnalogAccentColor(slotIndex),
+		HasDragged = false,
+		LastWorldDir = nil,
 		IsOverCancel = false,
 	}
-	activeTouchDrag = drag
+	activeAnalogDrag = drag
 
-	local pad = touchDragPadFrame
+	updateCancelZonePosition()
+
+	local pad = analogPadFrame
 	if pad ~= nil then
-		pad.Position = UDim2.fromOffset(math.round(startPos.X), math.round(startPos.Y))
+		local centerLocal = computeSlotButtonCenterLocal(slotIndex) or startPos
+		pad.Position = UDim2.fromOffset(math.round(centerLocal.X), math.round(centerLocal.Y))
 		pad.Visible = true
 	end
-	if touchCancelButton ~= nil then
-		touchCancelButton.Visible = true
+	if analogCancelButton ~= nil then
+		analogCancelButton.Visible = true
 	end
 
-	updateTouchDragVisualsAndAim(drag)
+	updateAnalogDragVisualsAndAim(drag)
 end
 
 local function syncSlotCooldownFromAttribute(slotIndex: number)
@@ -788,13 +913,13 @@ local function updateCooldownsAndStatusesStep(dt: number)
 		mobileCrosshairFrame.Visible = showReticle
 	end
 
-	-- Keep Mobile drag-joystick ground aim synced while the player moves or turns camera.
-	local drag = activeTouchDrag
+	-- Keep MOBA Hold-and-Drag analog ground aim synced every frame while the player moves or rotates camera.
+	local drag = activeAnalogDrag
 	if drag ~= nil then
 		if invOpen or not InputController:IsAiming() then
-			clearTouchDragUI()
+			clearAnalogDragUI()
 		else
-			updateTouchDragVisualsAndAim(drag)
+			updateAnalogDragVisualsAndAim(drag)
 		end
 	end
 
@@ -1140,12 +1265,14 @@ local function createSlotCard(parent: Instance, slotIndex: number, isTouchMode: 
 		):Play()
 	end)
 
-	-- Mobile Touch: Hold & drag virtual joystick on slot button to aim around character + Cancel zone; PC Click: instant cast.
+	-- MOBA Virtual Analog Hold-and-Drag (Mobile Touch + PC Mouse Left Hold):
+	-- Hold & drag = 360° camera-relative analog aim + Cancel [X] zone; quick tap without drag = auto quick-cast toward target/front.
 	button.InputBegan:Connect(function(inputObject: InputObject)
-		if inputObject.UserInputType == Enum.UserInputType.Touch then
-			beginTouchDragOnSlot(slotIndex, inputObject)
-		elseif inputObject.UserInputType == Enum.UserInputType.MouseButton1 then
-			InputController:RequestUseSkill(slotIndex, false)
+		if
+			inputObject.UserInputType == Enum.UserInputType.Touch
+			or inputObject.UserInputType == Enum.UserInputType.MouseButton1
+		then
+			beginAnalogDragOnSlot(slotIndex, inputObject)
 		end
 	end)
 
@@ -1350,61 +1477,107 @@ local function buildProceduralSkillHUD()
 	statusLayout.Padding = UDim.new(0, 8)
 	statusLayout.Parent = statusRow
 
-	-- 3. Mobile Touch Virtual Drag-Joystick Pad & Cancel Cast Zone (shown only while holding a CT slot on touch).
+	-- 3. MOBA Virtual Analog Ring + Draggable Knob & Cancel [X] Zone (shown while holding any CT slot via Touch or Mouse Left Hold).
 	local dragPad = Instance.new("Frame")
-	dragPad.Name = "TouchDragPad"
+	dragPad.Name = "VirtualAnalogPad"
 	dragPad.AnchorPoint = Vector2.new(0.5, 0.5)
-	dragPad.Size = UDim2.fromOffset(TOUCH_DRAG_RADIUS * 2, TOUCH_DRAG_RADIUS * 2)
+	dragPad.Size = UDim2.fromOffset(ANALOG_DRAG_RADIUS * 2, ANALOG_DRAG_RADIUS * 2)
 	dragPad.BackgroundColor3 = PALETTE.SurfacePrimary
-	dragPad.BackgroundTransparency = 0.55
+	dragPad.BackgroundTransparency = 0.44
 	dragPad.Visible = false
 	dragPad.Active = false
 	dragPad.ZIndex = 20
 	dragPad.Parent = hudGui
-	addCorner(dragPad, TOUCH_DRAG_RADIUS)
-	touchDragPadStroke = addStroke(dragPad, PALETTE.AccentGold, 1.6, 0.2)
-	touchDragPadFrame = dragPad
+	addCorner(dragPad, ANALOG_DRAG_RADIUS)
+	analogPadStroke = addStroke(dragPad, PALETTE.AccentGold, 2.0, 0.14)
+	analogPadFrame = dragPad
+
+	local deadzoneRing = Instance.new("Frame")
+	deadzoneRing.Name = "DeadzoneGuide"
+	deadzoneRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	deadzoneRing.Position = UDim2.new(0.5, 0, 0.5, 0)
+	deadzoneRing.Size = UDim2.fromOffset(ANALOG_DEADZONE_PX * 2, ANALOG_DEADZONE_PX * 2)
+	deadzoneRing.BackgroundTransparency = 1
+	deadzoneRing.Active = false
+	deadzoneRing.ZIndex = 21
+	deadzoneRing.Parent = dragPad
+	addCorner(deadzoneRing, 99)
+	analogDeadzoneStroke = addStroke(deadzoneRing, PALETTE.AccentGold, 1.0, 0.58)
+
+	local dragStem = Instance.new("Frame")
+	dragStem.Name = "AnalogVectorStem"
+	dragStem.BorderSizePixel = 0
+	dragStem.AnchorPoint = Vector2.new(0, 0.5)
+	dragStem.Position = UDim2.new(0.5, 0, 0.5, 0)
+	dragStem.Size = UDim2.fromOffset(0, 3)
+	dragStem.BackgroundColor3 = PALETTE.AccentGold
+	dragStem.BackgroundTransparency = 0.25
+	dragStem.Visible = false
+	dragStem.Active = false
+	dragStem.ZIndex = 21
+	dragStem.Parent = dragPad
+	addCorner(dragStem, 2)
+	analogStemFrame = dragStem
 
 	local dragKnob = Instance.new("Frame")
-	dragKnob.Name = "DragKnob"
+	dragKnob.Name = "AnalogKnob"
 	dragKnob.AnchorPoint = Vector2.new(0.5, 0.5)
 	dragKnob.Position = UDim2.new(0.5, 0, 0.5, 0)
-	dragKnob.Size = UDim2.fromOffset(26, 26)
+	dragKnob.Size = UDim2.fromOffset(32, 32)
 	dragKnob.BackgroundColor3 = PALETTE.AccentGold
-	dragKnob.BackgroundTransparency = 0.18
+	dragKnob.BackgroundTransparency = 0.1
 	dragKnob.Active = false
-	dragKnob.ZIndex = 21
+	dragKnob.ZIndex = 22
 	dragKnob.Parent = dragPad
 	addCorner(dragKnob, 99)
-	addStroke(dragKnob, PALETTE.AccentCream, 1.2, 0.25)
-	touchDragKnobFrame = dragKnob
+	analogKnobStroke = addStroke(dragKnob, PALETTE.AccentCream, 1.5, 0.15)
+	analogKnobFrame = dragKnob
 
 	local cancelZone = Instance.new("Frame")
-	cancelZone.Name = "TouchCancelZone"
+	cancelZone.Name = "AnalogCancelZone"
 	cancelZone.AnchorPoint = Vector2.new(0.5, 1)
-	cancelZone.Position = UDim2.new(0.5, 0, 1, barBottomOffset - barHeight - 14)
-	cancelZone.Size = UDim2.fromOffset(118, 36)
+	cancelZone.Position = UDim2.new(0.5, math.round((barWidth * 0.5) + 54), 1, barBottomOffset - barHeight - 24)
+	cancelZone.Size = UDim2.fromOffset(58, 58)
 	cancelZone.BackgroundColor3 = Color3.fromHex("#2B1C20")
-	cancelZone.BackgroundTransparency = 0.16
+	cancelZone.BackgroundTransparency = 0.14
 	cancelZone.Visible = false
 	cancelZone.Active = false
-	cancelZone.ZIndex = 22
+	cancelZone.ZIndex = 23
 	cancelZone.Parent = hudGui
-	addCorner(cancelZone, 18)
-	touchCancelStroke = addStroke(cancelZone, PALETTE.AccentDanger, 1.3, 0.15)
-	touchCancelButton = cancelZone
+	addCorner(cancelZone, 99)
+	analogCancelStroke = addStroke(cancelZone, PALETTE.AccentDanger, 1.6, 0.12)
+	analogCancelButton = cancelZone
 
-	local cancelLbl = Instance.new("TextLabel")
-	cancelLbl.Name = "CancelLabel"
-	cancelLbl.BackgroundTransparency = 1
-	cancelLbl.Size = UDim2.new(1, 0, 1, 0)
-	cancelLbl.Font = Enum.Font.GothamBold
-	cancelLbl.TextSize = 12
-	cancelLbl.TextColor3 = PALETTE.AccentDanger
-	cancelLbl.Text = "X  CANCEL"
-	cancelLbl.ZIndex = 23
-	cancelLbl.Parent = cancelZone
-	touchCancelLabel = cancelLbl
+	local cancelScale = Instance.new("UIScale")
+	cancelScale.Scale = 1
+	cancelScale.Parent = cancelZone
+	analogCancelScale = cancelScale
+
+	local cancelIcon = Instance.new("TextLabel")
+	cancelIcon.Name = "CancelIcon"
+	cancelIcon.BackgroundTransparency = 1
+	cancelIcon.Position = UDim2.new(0, 0, 0, 6)
+	cancelIcon.Size = UDim2.new(1, 0, 0, 28)
+	cancelIcon.Font = Enum.Font.GothamBlack
+	cancelIcon.TextSize = 20
+	cancelIcon.TextColor3 = PALETTE.AccentDanger
+	cancelIcon.Text = "X"
+	cancelIcon.ZIndex = 24
+	cancelIcon.Parent = cancelZone
+	analogCancelIconLabel = cancelIcon
+
+	local cancelCaption = Instance.new("TextLabel")
+	cancelCaption.Name = "CancelCaption"
+	cancelCaption.BackgroundTransparency = 1
+	cancelCaption.Position = UDim2.new(0, -10, 1, -20)
+	cancelCaption.Size = UDim2.new(1, 20, 0, 14)
+	cancelCaption.Font = Enum.Font.GothamBold
+	cancelCaption.TextSize = 9
+	cancelCaption.TextColor3 = PALETTE.AccentDanger
+	cancelCaption.Text = "CANCEL"
+	cancelCaption.ZIndex = 24
+	cancelCaption.Parent = cancelZone
+	analogCancelCaptionLabel = cancelCaption
 end
 
 local function handleCastAttemptFeedback(slotIndex: number, accepted: boolean, reason: InputController.CastAttemptReason)
@@ -1437,8 +1610,8 @@ local function handleAimStateChanged(slotIndex: number?, isCancelling: boolean)
 	currentAimingSlot = slotIndex
 	currentAimCancelling = isCancelling
 	refreshAimingSlotVisuals()
-	if slotIndex == nil and activeTouchDrag ~= nil then
-		clearTouchDragUI()
+	if slotIndex == nil and activeAnalogDrag ~= nil then
+		clearAnalogDragUI()
 	end
 end
 
@@ -1485,38 +1658,74 @@ function SkillHUDController:Start()
 	InputController:OnAimStateChanged(handleAimStateChanged)
 
 	UserInputService.InputChanged:Connect(function(inputObject: InputObject)
-		local drag = activeTouchDrag
-		if drag == nil or inputObject ~= drag.InputObject then
+		local drag = activeAnalogDrag
+		if drag == nil then
 			return
 		end
+
+		local isMatchingTouch = drag.InputType == Enum.UserInputType.Touch
+			and inputObject == drag.TouchInputObject
+		local isMatchingMouseMove = drag.InputType == Enum.UserInputType.MouseButton1
+			and inputObject.UserInputType == Enum.UserInputType.MouseMovement
+		if not isMatchingTouch and not isMatchingMouseMove then
+			return
+		end
+
 		drag.CurrentPos = Vector2.new(inputObject.Position.X, inputObject.Position.Y)
-		updateTouchDragVisualsAndAim(drag)
+		updateAnalogDragVisualsAndAim(drag)
 	end)
 
 	UserInputService.InputEnded:Connect(function(inputObject: InputObject)
-		local drag = activeTouchDrag
-		if drag == nil or inputObject ~= drag.InputObject then
+		local drag = activeAnalogDrag
+		if drag == nil then
+			return
+		end
+
+		local isMatchingTouch = drag.InputType == Enum.UserInputType.Touch
+			and inputObject == drag.TouchInputObject
+		local isMatchingMouseRelease = drag.InputType == Enum.UserInputType.MouseButton1
+			and inputObject.UserInputType == Enum.UserInputType.MouseButton1
+		if not isMatchingTouch and not isMatchingMouseRelease then
 			return
 		end
 
 		drag.CurrentPos = Vector2.new(inputObject.Position.X, inputObject.Position.Y)
-		local delta = drag.CurrentPos - drag.OriginPos
+		local delta = drag.CurrentPos - drag.PressOriginPos
+		if delta.Magnitude >= ANALOG_DEADZONE_PX then
+			drag.HasDragged = true
+		end
+
 		local overCancel = inputObject.UserInputState == Enum.UserInputState.Cancel
 			or isPointInsideCancelButton(drag.CurrentPos)
-		local skillRange = drag.SkillRange
+		local profile = drag.Profile
+		local hasDragged = drag.HasDragged
+		local lastWorldDir = drag.LastWorldDir
 
-		clearTouchDragUI()
+		clearAnalogDragUI()
 
 		if overCancel then
 			InputController:CancelAim()
+		elseif not hasDragged then
+			-- Quick tap without drag: auto quick-cast toward nearest valid target or character forward.
+			local quickTarget = InputController:ComputeQuickCastTargetPosition(profile)
+			InputController:CommitAnalogAim(quickTarget)
 		else
-			local finalTarget = InputController:ComputeTouchDragTargetPosition(
+			local finalTarget = InputController:ComputeAnalogDragTargetPosition(
 				delta,
-				TOUCH_DRAG_RADIUS,
-				skillRange,
-				TOUCH_DEADZONE_PX
+				ANALOG_DRAG_RADIUS,
+				ANALOG_DEADZONE_PX,
+				profile,
+				true,
+				lastWorldDir
 			)
-			InputController:CommitTouchAim(finalTarget)
+			InputController:CommitAnalogAim(finalTarget)
+		end
+	end)
+
+	UserInputService.WindowFocusReleased:Connect(function()
+		if activeAnalogDrag ~= nil then
+			clearAnalogDragUI()
+			InputController:CancelAim()
 		end
 	end)
 
