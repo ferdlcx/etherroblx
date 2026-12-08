@@ -1,0 +1,10 @@
+# Local tools (e.g., rojo.exe)
+tools/
+
+# Rojo build artifacts
+*.rbxl
+*.rbxlx
+*.rbxm
+*.rbxmx
+*.rbxl.lock
+*.rbxlx.lock

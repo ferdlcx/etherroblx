@@ -3,7 +3,7 @@
 > Memori proyek lintas sesi. Jaga maksimal ~60 baris. Ringkas entri lama, jangan ditumpuk.
 
 - **Version:** v0.0.01 (Alpha MVP)
-- **Phase:** Fase 2 — Combat (2/3 Selesai: Aiming Input, PC+Mobile Skill HUD & Duststorm Status)
+- **Phase:** Fase 2 — Combat (3/3 Selesai — Siap Gate A Playtest & Lanjut Fase 3: Zona & Grind)
 - **Last Updated:** 2026-12-08
 - **Plan:** `docs/plan_game.md` (v0.0.02 revisi)
 
@@ -15,23 +15,25 @@
 - [ ] Aether bisa dibeli Robux? (Creds: tidak)
 
 ## In Progress
-- [ ] Fase 2 (3/3): Client VFX/Audio controller untuk `ReplicateSkillVFX` (proyektil, Stone Wall, Gale Dash, Duststorm) + verifikasi Rojo di Studio
+- [ ] Gate A Playtest di Roblox Studio via Rojo (uji 3 CT + reaksi `Duststorm` 10 menit)
+- [ ] Fase 3: Zona & Grind (`The Citadel`, `Frontier Sector`, `Contested Zone`, 2 tipe mob, 1 mini-boss, Drop Table berbobot)
 
 ## Completed
 - [x] Blueprint `docs/plan_game.md` v0.0.02, `NAMING.md`, `CONTRACTS.md`, SOP `.agents/`, `ProfileStore` + `DataService.luau`
 - [x] Fase 1 (1/3–3/3): `ItemTypes`, `Enums`, 3 Database MVP, `ItemFactory`, `InventoryService` atomic satu pintu, `ProfileController`, `ItemCatalog`, & `InventoryUIController`
 - [x] Fase 2 (1/3): `CombatService.luau` (HP/damage, `Slow`, `Knockback`, `Burn`, `ApplyStatus`, tracking elemen `ComboWindow` 3s -> reaksi `Duststorm`, 2 Studio Training Dummy) + `SkillRunner.luau` (`UseSkill` validasi ketat + 3 CT MVP)
-- [x] Fase 2 (2/3): `InputController.luau` (hybrid PC cursor + Mobile/ShiftLock center-camera raycast aiming & hotkey `1`–`3`) + `SkillHUDController.luau` (Ambient Dark Action Bar PC+Mobile touch buttons, cooldown sweep animation, feedback slot kosong/cooldown/Corrupted, active status badges & `Duststorm` blind vignette/blur)
+- [x] Fase 2 (2/3): `InputController.luau` (hybrid PC cursor + Mobile/ShiftLock center-camera raycast aiming & hotkey `1`–`3`) + `SkillHUDController.luau` (Ambient Dark Action Bar PC+Mobile touch buttons, cooldown sweep, active status badges & `Duststorm` blind overlay)
+- [x] Fase 2 (3/3): `CombatVFXController.luau` (`AssetRegistry` animation hook + fallback procedural pose/recoil & marker `CastRelease`/`HitStart`, pooled Ambient Dark VFX untuk `ct_flame_01`, `ct_stone_wall_01`, `ct_gale_dash_01`, & `Duststorm`, plus target hit-flash & safe camera shake)
 
 ## Asset IDs
-- (belum ada — `rbxassetid://0` di `AssetRegistry.luau`)
+- Semua key `Models`, `Sounds`, `Animations`, dan `VFX` combat terdaftar di `src/shared/AssetRegistry.luau` (masih placeholder `rbxassetid://0`, fallback prosedural aktif).
 
 ## Known Bugs / Tech Debt
 - (kosong)
 
 ## Session Log (simpan 5 terakhir)
-- 2026-12-08: selesai Fase 1 (1/3) — tipe item strict, Rig/CT/Shard database MVP, dan ItemFactory + prioritas bootstrap.
 - 2026-12-08: selesai Fase 1 (2/3) — InventoryService atomic satu pintu, starter kit, Remote EquipRig & replikasi ProfileSync ke client.
 - 2026-12-08: selesai Fase 1 (3/3) — procedural Ambient Dark Inventory/Haul/Loadout UI, hex Rarity resmi, EquipRig intent & hotkey PC+Mobile.
 - 2026-12-08: selesai Fase 2 (1/3) — kunci PC+Mobile & 3 CT slots; buat CombatService, SkillRunner (3 CT + Duststorm), Studio dummy & starter CT loadout.
 - 2026-12-08: selesai Fase 2 (2/3) — hybrid PC/Mobile aiming di InputController + procedural SkillHUDController (Action Bar touch, cooldown sweep, ApplyStatus & Duststorm blind).
+- 2026-12-08: selesai Fase 2 (3/3) — CombatVFXController (hook animasi AssetRegistry + marker CastRelease/HitStart, pooled VFX 3 CT & Duststorm, hit-flash & camera shake).
