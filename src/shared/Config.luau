@@ -12,6 +12,12 @@ return {
 	LootCrate = { DespawnSeconds = 60 },
 	CombatLogSeconds = 15,
 	IntegrityLoss = { Frontier = 2, Contested = 15 },
+	ItemDefaults = {
+		InitialIntegrity = 100,
+		MaxIntegrity = 100,
+		InitialLevel = 0,
+		MaxLevel = 10,
+	},
 	MovementAirborneLimit = 3,
 	ComboWindow = 3,
 }
