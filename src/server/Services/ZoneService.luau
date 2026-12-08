@@ -29,6 +29,13 @@ export type ZoneMetadata = {
 
 export type ZoneChangedCallback = (player: Player, newZone: string, previousZone: string?) -> ()
 
+-- Death penalty rules per zone (plan_game.md Section 8.1).
+export type DeathRules = {
+	ZoneName: string,
+	IntegrityLossPct: number,
+	DropsHaul: boolean,
+}
+
 local ZoneService = {}
 
 local playerZones: { [Player]: string } = {}
@@ -197,6 +204,24 @@ end
 function ZoneService:IsPvPEnabledForPlayer(player: Player): boolean
 	local zoneName = self:GetPlayerZone(player)
 	return resolveZoneMetadata(zoneName).PvPEnabled
+end
+
+-- The Citadel: no penalty. Frontier Sector: Integrity -2%, 0% drop.
+-- Contested Zone (and Deadzone until its extra rules land): Integrity -15%, Haul drops as Loot Crate.
+function ZoneService:GetDeathRules(zoneName: string): DeathRules
+	local meta = resolveZoneMetadata(zoneName)
+	if meta.Name == Enums.Zone.Citadel or meta.IsSafeZone then
+		return { ZoneName = meta.Name, IntegrityLossPct = 0, DropsHaul = false }
+	elseif meta.Name == Enums.Zone.Frontier then
+		return { ZoneName = meta.Name, IntegrityLossPct = Config.IntegrityLoss.Frontier, DropsHaul = false }
+	elseif meta.Name == Enums.Zone.Contested or meta.Name == Enums.Zone.Deadzone then
+		return { ZoneName = meta.Name, IntegrityLossPct = Config.IntegrityLoss.Contested, DropsHaul = true }
+	end
+	return {
+		ZoneName = meta.Name,
+		IntegrityLossPct = if meta.PvPEnabled then Config.IntegrityLoss.Contested else Config.IntegrityLoss.Frontier,
+		DropsHaul = meta.LootDestination == "Haul",
+	}
 end
 
 function ZoneService:OnPlayerZoneChanged(callback: ZoneChangedCallback)

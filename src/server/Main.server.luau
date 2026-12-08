@@ -37,6 +37,8 @@ local PRIORITY_ORDER: { [string]: number } = {
 	DropService = 6,
 	MobService = 7,
 	SkillRunner = 8,
+	HaulService = 9,
+	BeaconService = 10,
 }
 
 for _, module in servicesFolder:GetChildren() do

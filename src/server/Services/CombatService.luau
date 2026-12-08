@@ -14,6 +14,7 @@ local ItemTypes = require(Shared:WaitForChild("ItemTypes"))
 
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local ItemFactory = require(script.Parent:WaitForChild("ItemFactory"))
+local ZoneService = require(script.Parent:WaitForChild("ZoneService"))
 
 export type Element = ItemTypes.Element
 export type SkillVFXPayload = ItemTypes.SkillVFXPayload
@@ -40,6 +41,8 @@ export type DamageResult = {
 	Killed: boolean,
 	ReactionTriggered: string?,
 }
+
+export type PlayerDiedCallback = (player: Player, deathPosition: Vector3, zoneName: string, killer: Player?) -> ()
 
 type SlowEntry = {
 	Ratio: number,
@@ -71,6 +74,7 @@ local dummyFolder: Folder? = nil
 
 local targetStates: { [Humanoid]: TargetRuntimeState } = {}
 local activeBurnTokens: { [Humanoid]: number } = {}
+local playerDiedCallbacks: { PlayerDiedCallback } = {}
 local isInitialized = false
 local isStarted = false
 
@@ -268,33 +272,21 @@ local function canAttackerDamageTarget(attacker: Player?, target: CombatTarget):
 		return true
 	end
 
-	-- Safe Zone protection: players inside The Citadel cannot take damage from players or mobs.
-	if target.Player ~= nil and target.Player:GetAttribute("IsSafeZone") == true then
+	-- The Citadel: damage is fully disabled (server-side zone state, not client data).
+	if target.Player ~= nil and ZoneService:IsPlayerInSafeZone(target.Player) then
+		return false
+	end
+	if attacker ~= nil and ZoneService:IsPlayerInSafeZone(attacker) then
 		return false
 	end
 
-	-- Zone PvP gating: player-vs-player damage is allowed only when neither player is in a Safe Zone
-	-- and both players are inside a PvP-enabled zone (Contested Zone / The Deadzone) or Workspace PvPEnabled override is set.
+	-- Player-vs-player: only when BOTH players stand in a PvP-enabled zone (Contested Zone / The Deadzone).
+	-- Frontier Sector stays PvE-safe (consensual duels are out of MVP scope).
 	if attacker ~= nil and target.Player ~= nil then
-		if attacker:GetAttribute("IsSafeZone") == true then
-			return false
+		if Workspace:GetAttribute("PvPEnabled") == true then
+			return true -- Studio/debug global override (still blocked inside The Citadel above)
 		end
-
-		local globalPvPOverride = Workspace:GetAttribute("PvPEnabled") == true
-		if globalPvPOverride then
-			return true
-		end
-
-		local attackerZone = attacker:GetAttribute("CurrentZone")
-		local targetZone = target.Player:GetAttribute("CurrentZone")
-		local attackerInPvP = attacker:GetAttribute("PvPEnabled") == true
-			or attackerZone == Enums.Zone.Contested
-			or attackerZone == Enums.Zone.Deadzone
-		local targetInPvP = target.Player:GetAttribute("PvPEnabled") == true
-			or targetZone == Enums.Zone.Contested
-			or targetZone == Enums.Zone.Deadzone
-
-		return attackerInPvP and targetInPvP
+		return ZoneService:IsPvPEnabledForPlayer(attacker) and ZoneService:IsPvPEnabledForPlayer(target.Player)
 	end
 
 	return true
@@ -1033,6 +1025,48 @@ local function ensureStudioTrainingGround()
 	)
 end
 
+function CombatService:OnPlayerDied(callback: PlayerDiedCallback)
+	table.insert(playerDiedCallbacks, callback)
+end
+
+local function bindPlayerCharacter(player: Player, character: Model)
+	local humanoidInst = character:WaitForChild("Humanoid", 5)
+	if humanoidInst == nil or not humanoidInst:IsA("Humanoid") then
+		return
+	end
+	local humanoid = humanoidInst :: Humanoid
+	getOrCreateTargetState(humanoid)
+
+	local handled = false
+	humanoid.Died:Connect(function()
+		if handled then
+			return
+		end
+		handled = true
+
+		local root = character:FindFirstChild("HumanoidRootPart")
+		local deathPosition = if root ~= nil and root:IsA("BasePart") then root.Position else character:GetPivot().Position
+		local zoneName = ZoneService:GetPlayerZone(player)
+		local killer = CombatService:GetLastAttacker(humanoid)
+
+		for _, callback in playerDiedCallbacks do
+			local ok, err = pcall(callback, player, deathPosition, zoneName, killer)
+			if not ok then
+				warn(`[CombatService] OnPlayerDied callback failed for {player.Name}: {err}`)
+			end
+		end
+	end)
+end
+
+local function bindPlayer(player: Player)
+	player.CharacterAdded:Connect(function(character: Model)
+		bindPlayerCharacter(player, character)
+	end)
+	if player.Character ~= nil then
+		task.spawn(bindPlayerCharacter, player, player.Character)
+	end
+end
+
 function CombatService:Init(_services: { [string]: any })
 	if isInitialized then
 		return
@@ -1051,22 +1085,9 @@ function CombatService:Start()
 
 	ensureRemotes()
 
-	Players.PlayerAdded:Connect(function(player: Player)
-		player.CharacterAdded:Connect(function(character: Model)
-			local humanoid = character:WaitForChild("Humanoid", 5)
-			if humanoid ~= nil and humanoid:IsA("Humanoid") then
-				getOrCreateTargetState(humanoid)
-			end
-		end)
-	end)
-
+	Players.PlayerAdded:Connect(bindPlayer)
 	for _, player in Players:GetPlayers() do
-		if player.Character ~= nil then
-			local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
-			if humanoid ~= nil then
-				getOrCreateTargetState(humanoid)
-			end
-		end
+		bindPlayer(player)
 	end
 
 	ensureStudioTrainingGround()

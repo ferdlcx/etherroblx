@@ -751,16 +751,11 @@ function InventoryService:AdvancePityCounter(
 	return true, nextCount, triggeredGuaranteed
 end
 
--- Atomic Haul extraction helper prepared for Fase 4 Loot Crate creation on death/combat-log.
-function InventoryService:DrainHaulForDrop(player: Player): ({ ItemInstance }, string?)
-	local profile = DataService:GetProfile(player)
-	if profile == nil then
-		return {}, "ProfileNotLoaded"
-	end
-
+-- Atomic Haul extraction (death / combat-log -> Loot Crate). Pure, synchronous, no yields.
+local function drainHaulFromProfile(profile: Profile): { ItemInstance }
 	local droppedItems: { ItemInstance } = {}
 	if #profile.Haul == 0 then
-		return droppedItems, nil
+		return droppedItems
 	end
 
 	local remainingHaul: { string } = {}
@@ -770,6 +765,8 @@ function InventoryService:DrainHaulForDrop(player: Player): ({ ItemInstance }, s
 			if item.MissionBound then
 				-- MISSION_BOUND items never drop per docs/plan_game.md Section 8.7.
 				table.insert(remainingHaul, uuid)
+			elseif findInList(profile.Inventory, uuid) ~= nil then
+				-- Defensive: never drop something that is also referenced by Inventory.
 			else
 				table.insert(droppedItems, cloneItemInstance(item))
 				profile.Items[uuid] = nil
@@ -778,8 +775,85 @@ function InventoryService:DrainHaulForDrop(player: Player): ({ ItemInstance }, s
 	end
 
 	profile.Haul = remainingHaul
-	syncPlayerAttributesAndSnapshot(player, profile)
+	return droppedItems
+end
+
+function InventoryService:DrainHaulForDrop(player: Player): ({ ItemInstance }, string?)
+	local profile = DataService:GetProfile(player)
+	if profile == nil then
+		return {}, "ProfileNotLoaded"
+	end
+
+	local droppedItems = drainHaulFromProfile(profile)
+	if #droppedItems > 0 then
+		syncPlayerAttributesAndSnapshot(player, profile)
+	end
 	return droppedItems, nil
+end
+
+-- Same atomic drain, but for the combat-log path where DataService has already detached the
+-- active profile (OnProfileReleasing) and only the profile data table is available before save.
+function InventoryService:DrainHaulForDropFromReleasingProfile(profile: Profile): { ItemInstance }
+	if type(profile) ~= "table" or type(profile.Haul) ~= "table" or type(profile.Items) ~= "table" then
+		return {}
+	end
+	return drainHaulFromProfile(profile)
+end
+
+-- Read-only cloned view of the current Haul items.
+function InventoryService:GetHaulItems(player: Player): { ItemInstance }
+	local profile = DataService:GetProfile(player)
+	local result: { ItemInstance } = {}
+	if profile == nil then
+		return result
+	end
+	for _, uuid in profile.Haul do
+		local item = profile.Items[uuid]
+		if item ~= nil then
+			table.insert(result, cloneItemInstance(item))
+		end
+	end
+	return result
+end
+
+-- Death penalty: reduce Integrity of every equipped Rig / installed CT / Shard by a % of MaxIntegrity.
+function InventoryService:ApplyEquippedIntegrityLoss(player: Player, lossPct: number): (boolean, number)
+	if typeof(lossPct) ~= "number" or not isFiniteNumber(lossPct) or lossPct <= 0 then
+		return false, 0
+	end
+	local profile = DataService:GetProfile(player)
+	if profile == nil then
+		return false, 0
+	end
+
+	local lossAmount = Config.ItemDefaults.MaxIntegrity * math.clamp(lossPct, 0, 100) / 100
+	local touched: { [string]: boolean } = {}
+	local affected = 0
+
+	local function degrade(uuid: string?)
+		if uuid == nil or touched[uuid] then
+			return
+		end
+		touched[uuid] = true
+		local item = profile.Items[uuid]
+		if item ~= nil and item.Integrity > 0 then
+			item.Integrity = math.max(0, item.Integrity - lossAmount)
+			affected += 1
+		end
+	end
+
+	for _, rigUuid in profile.Loadout.Rig do
+		degrade(rigUuid)
+	end
+	for _, ctUuid in profile.Loadout.CT do
+		degrade(ctUuid)
+	end
+	degrade(profile.Loadout.Shard)
+
+	if affected > 0 then
+		syncPlayerAttributesAndSnapshot(player, profile)
+	end
+	return true, affected
 end
 
 function InventoryService:AddCreds(player: Player, amount: number): (boolean, number, string?)

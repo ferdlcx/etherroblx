@@ -11,9 +11,19 @@ return {
 		MaxChannel = 15,
 		CredsCost = 50, -- TODO tuning
 		CancelOnDamage = true, -- OPEN decision
+		BlockWhileInCombat = true, -- plan_game.md Section 12: Beacon cannot start while in combat
+		TickSeconds = 0.25, -- server channel timer resolution
+		EffectRadius = 4.6,
+		PillarHeight = 34,
+		CitadelFallbackPosition = Vector3.new(0, 4, 44), -- used when CitadelSpawnLocation is missing
 	},
 	Install = { MinSeconds = 3, MaxSeconds = 5 },
-	LootCrate = { DespawnSeconds = 60 },
+	LootCrate = {
+		DespawnSeconds = 60,
+		ClaimDistance = 12, -- max studs between looter root and crate Body
+		FolderName = "LootCrates",
+		SpawnHeightOffset = 1.3,
+	},
 	CombatLogSeconds = 15,
 	IntegrityLoss = { Frontier = 2, Contested = 15 },
 	ItemDefaults = {
@@ -55,6 +65,8 @@ return {
 		EquipRigSeconds = 0.2,
 		RequestProfileSyncSeconds = 1.0,
 		UseSkillSeconds = 0.12,
+		ClaimCrateItemSeconds = 0.15,
+		ActivateBeaconSeconds = 1.0,
 	},
 	Combat = {
 		DefaultWalkSpeed = 16,
