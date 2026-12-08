@@ -89,6 +89,15 @@ local RARITY_VISUALS: { [Rarity]: RarityVisual } = {
 }
 
 local ITEMS: { [string]: CatalogEntry } = {
+	rig_mask_scrap_01 = {
+		Id = "rig_mask_scrap_01",
+		Name = "Scrap Breather Mask",
+		Description = "Makeshift dust-filter respirator pieced together from Frontier wreckage.",
+		Pillar = "Rig",
+		Rarity = "SCRAP",
+		Element = "TERRA",
+		Slot = "Mask",
+	},
 	rig_visor_proto_01 = {
 		Id = "rig_visor_proto_01",
 		Name = "Proto Thermal Visor",
@@ -114,6 +123,42 @@ local ITEMS: { [string]: CatalogEntry } = {
 		Pillar = "Rig",
 		Rarity = "PROTO",
 		Element = "TERRA",
+		Slot = "Cuff",
+	},
+	rig_visor_overclock_01 = {
+		Id = "rig_visor_overclock_01",
+		Name = "Overclock Thermal Visor",
+		Description = "High-output combat optic running hot pyro targeting subroutines.",
+		Pillar = "Rig",
+		Rarity = "OVERCLOCK",
+		Element = "PYRO",
+		Slot = "Visor",
+	},
+	rig_mask_omega_01 = {
+		Id = "rig_mask_omega_01",
+		Name = "Omega Vanguard Mask",
+		Description = "Pressurized competitive-grade tactical mask channeling compressed wind currents.",
+		Pillar = "Rig",
+		Rarity = "OMEGA",
+		Element = "AERO",
+		Slot = "Mask",
+	},
+	rig_pauldron_mythos_01 = {
+		Id = "rig_pauldron_mythos_01",
+		Name = "Mythos Warden Pauldron",
+		Description = "Relic-forged Crater Warden shoulder armor resonating with dense tectonic force.",
+		Pillar = "Rig",
+		Rarity = "MYTHOS",
+		Element = "TERRA",
+		Slot = "Pauldron",
+	},
+	rig_cuff_anomaly_01 = {
+		Id = "rig_cuff_anomaly_01",
+		Name = "Anomaly Singularity Cuff",
+		Description = "Phase-distorted wrist gauntlet flickering between white-noise realities.",
+		Pillar = "Rig",
+		Rarity = "ANOMALY",
+		Element = "PYRO",
 		Slot = "Cuff",
 	},
 	ct_flame_01 = {

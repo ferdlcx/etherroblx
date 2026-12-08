@@ -268,21 +268,33 @@ local function canAttackerDamageTarget(attacker: Player?, target: CombatTarget):
 		return true
 	end
 
-	-- Zone gating (Citadel/Frontier vs Contested PvP) arrives in Fase 3-4; allow PvP only when target or attacker is flagged in Contested or PvPEnabled.
+	-- Safe Zone protection: players inside The Citadel cannot take damage from players or mobs.
+	if target.Player ~= nil and target.Player:GetAttribute("IsSafeZone") == true then
+		return false
+	end
+
+	-- Zone PvP gating: player-vs-player damage is allowed only when neither player is in a Safe Zone
+	-- and both players are inside a PvP-enabled zone (Contested Zone / The Deadzone) or Workspace PvPEnabled override is set.
 	if attacker ~= nil and target.Player ~= nil then
-		local attackerZone = attacker:GetAttribute("CurrentZone")
-		local targetZone = target.Player:GetAttribute("CurrentZone")
-		local pvpEnabled = Workspace:GetAttribute("PvPEnabled") == true
-		if
-			pvpEnabled
-			or attackerZone == Enums.Zone.Contested
-			or targetZone == Enums.Zone.Contested
-			or attackerZone == Enums.Zone.Deadzone
-			or targetZone == Enums.Zone.Deadzone
-		then
+		if attacker:GetAttribute("IsSafeZone") == true then
+			return false
+		end
+
+		local globalPvPOverride = Workspace:GetAttribute("PvPEnabled") == true
+		if globalPvPOverride then
 			return true
 		end
-		return false
+
+		local attackerZone = attacker:GetAttribute("CurrentZone")
+		local targetZone = target.Player:GetAttribute("CurrentZone")
+		local attackerInPvP = attacker:GetAttribute("PvPEnabled") == true
+			or attackerZone == Enums.Zone.Contested
+			or attackerZone == Enums.Zone.Deadzone
+		local targetInPvP = target.Player:GetAttribute("PvPEnabled") == true
+			or targetZone == Enums.Zone.Contested
+			or targetZone == Enums.Zone.Deadzone
+
+		return attackerInPvP and targetInPvP
 	end
 
 	return true
@@ -622,10 +634,13 @@ function CombatService:TriggerDuststorm(centerPosition: Vector3, attacker: Playe
 		local root = if character ~= nil then character:FindFirstChild("HumanoidRootPart") else nil
 		if root ~= nil and root:IsA("BasePart") then
 			if (root.Position - centerPosition).Magnitude <= radius and player ~= attacker then
-				local pvpEnabled = Workspace:GetAttribute("PvPEnabled") == true
-				local zone = player:GetAttribute("CurrentZone")
-				if pvpEnabled or zone == Enums.Zone.Contested or zone == Enums.Zone.Deadzone then
-					self:SendStatusToPlayer(player, Enums.Reaction.Duststorm, dustConfig.BlindDurationSeconds)
+				if player:GetAttribute("IsSafeZone") ~= true then
+					local pvpEnabled = Workspace:GetAttribute("PvPEnabled") == true
+					local zone = player:GetAttribute("CurrentZone")
+					local playerPvP = player:GetAttribute("PvPEnabled") == true
+					if pvpEnabled or playerPvP or zone == Enums.Zone.Contested or zone == Enums.Zone.Deadzone then
+						self:SendStatusToPlayer(player, Enums.Reaction.Duststorm, dustConfig.BlindDurationSeconds)
+					end
 				end
 			end
 		end
@@ -753,6 +768,28 @@ function CombatService:ApplyDamage(target: CombatTarget, rawAmount: number, cont
 		Killed = killed,
 		ReactionTriggered = reactionTriggered,
 	}
+end
+
+function CombatService:GetLastAttacker(humanoid: Humanoid): (Player?, number?)
+	local state = targetStates[humanoid]
+	if state == nil or state.LastAttackerUserId == nil then
+		return nil, nil
+	end
+	local player = Players:GetPlayerByUserId(state.LastAttackerUserId)
+	if player == nil then
+		return nil, nil
+	end
+	local age = math.max(0, os.clock() - state.LastCombatTagAt)
+	return player, age
+end
+
+function CombatService:SetBaseWalkSpeed(humanoid: Humanoid, baseSpeed: number)
+	if not isFiniteNumber(baseSpeed) or baseSpeed < 0 then
+		return
+	end
+	local state = getOrCreateTargetState(humanoid)
+	state.BaseWalkSpeed = baseSpeed
+	recomputeTargetWalkSpeed(humanoid, state)
 end
 
 function CombatService:IsInCombat(player: Player): boolean

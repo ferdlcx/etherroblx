@@ -241,6 +241,18 @@ local function repairProfileConsistency(profile: Profile)
 		end
 	end
 
+	if type(profile.PityCounters) ~= "table" then
+		profile.PityCounters = {}
+	else
+		local cleanPity: { [string]: number } = {}
+		for key, count in pairs(profile.PityCounters) do
+			if type(key) == "string" and key ~= "" and type(count) == "number" and isFiniteNumber(count) and count >= 0 then
+				cleanPity[key] = math.floor(count)
+			end
+		end
+		profile.PityCounters = cleanPity
+	end
+
 	-- Remove orphaned entries in Items dictionary that belong strictly to neither Inventory nor Haul.
 	for uuid in pairs(profile.Items) do
 		if not seenInventory[uuid] and not seenHaul[uuid] then
@@ -270,6 +282,7 @@ local function buildProfileSnapshot(player: Player, profile: Profile): ProfileSn
 		Loadout = loadoutCopy,
 		Haul = table.clone(profile.Haul),
 		Creds = profile.Creds,
+		PityCounters = table.clone(profile.PityCounters),
 		Revision = nextRevision,
 		ServerTime = os.time(),
 	}
@@ -283,6 +296,7 @@ local function syncPlayerAttributesAndSnapshot(player: Player, profile: Profile)
 	player:SetAttribute("Creds", profile.Creds)
 	player:SetAttribute("HaulCount", #profile.Haul)
 	player:SetAttribute("InventoryCount", #profile.Inventory)
+	player:SetAttribute("MiniBossPity", profile.PityCounters[Config.Drops.MiniBossPityKey] or 0)
 
 	local syncRemote = profileSyncRemote
 	if syncRemote ~= nil then
@@ -660,23 +674,81 @@ function InventoryService:MoveHaulToInventory(player: Player): (boolean, number,
 		return true, 0, nil
 	end
 
-	if (#profile.Inventory + haulCount) > Config.Inventory.MaxInventoryItems then
-		return false, 0, "InventoryCapacityExceeded"
+	local availableSlots = Config.Inventory.MaxInventoryItems - #profile.Inventory
+	if availableSlots <= 0 then
+		return false, 0, "InventoryFull"
 	end
 
 	-- Atomic synchronous batch transfer from Haul -> Inventory (no yields in between).
 	local movedCount = 0
+	local remainingHaul: { string } = {}
+
 	for index = 1, haulCount do
 		local uuid = profile.Haul[index]
-		if profile.Items[uuid] ~= nil and findInList(profile.Inventory, uuid) == nil then
-			table.insert(profile.Inventory, uuid)
-			movedCount += 1
+		if profile.Items[uuid] ~= nil then
+			if findInList(profile.Inventory, uuid) ~= nil then
+				-- Already present in Inventory; drop duplicate reference from Haul cleanly.
+			elseif movedCount < availableSlots then
+				table.insert(profile.Inventory, uuid)
+				movedCount += 1
+			else
+				table.insert(remainingHaul, uuid)
+			end
 		end
 	end
-	table.clear(profile.Haul)
+
+	profile.Haul = remainingHaul
+	syncPlayerAttributesAndSnapshot(player, profile)
+
+	if #remainingHaul > 0 then
+		return true, movedCount, "PartialTransferInventoryFull"
+	end
+	return true, movedCount, nil
+end
+
+function InventoryService:GetPityCounter(player: Player, counterKey: string): number
+	if type(counterKey) ~= "string" or counterKey == "" then
+		return 0
+	end
+	local profile = DataService:GetProfile(player)
+	if profile == nil then
+		return 0
+	end
+	return profile.PityCounters[counterKey] or 0
+end
+
+function InventoryService:AdvancePityCounter(
+	player: Player,
+	counterKey: string,
+	threshold: number
+): (boolean, number, boolean)
+	if type(counterKey) ~= "string" or counterKey == "" then
+		return false, 0, false
+	end
+	if type(threshold) ~= "number" or not isFiniteNumber(threshold) or threshold < 1 then
+		return false, 0, false
+	end
+
+	local profile = DataService:GetProfile(player)
+	if profile == nil then
+		return false, 0, false
+	end
+
+	local cleanThreshold = math.max(1, math.floor(threshold))
+	local current = profile.PityCounters[counterKey] or 0
+	local nextCount = current + 1
+	local triggeredGuaranteed = false
+
+	if nextCount >= cleanThreshold then
+		profile.PityCounters[counterKey] = 0
+		nextCount = 0
+		triggeredGuaranteed = true
+	else
+		profile.PityCounters[counterKey] = nextCount
+	end
 
 	syncPlayerAttributesAndSnapshot(player, profile)
-	return true, movedCount, nil
+	return true, nextCount, triggeredGuaranteed
 end
 
 -- Atomic Haul extraction helper prepared for Fase 4 Loot Crate creation on death/combat-log.

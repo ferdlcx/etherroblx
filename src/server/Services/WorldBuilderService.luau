@@ -795,6 +795,24 @@ local function collectExistingZoneBounds()
 	end
 end
 
+function WorldBuilderService.IsPositionInsideZone(position: Vector3, targetZoneName: string, paddingStuds: number?): boolean
+	local pad = if type(paddingStuds) == "number" then paddingStuds else 0
+	for _, bounds in zoneBoundsParts do
+		if bounds.Parent ~= nil and bounds:GetAttribute("ZoneName") == targetZoneName then
+			local localPos = bounds.CFrame:PointToObjectSpace(position)
+			local half = bounds.Size * 0.5
+			if
+				math.abs(localPos.X) <= (half.X + pad)
+				and math.abs(localPos.Y) <= (half.Y + pad)
+				and math.abs(localPos.Z) <= (half.Z + pad)
+			then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 function WorldBuilderService.GetZoneAtPosition(position: Vector3): string?
 	for _, bounds in zoneBoundsParts do
 		if bounds.Parent ~= nil then

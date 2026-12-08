@@ -11,6 +11,7 @@ local PRIORITY_ORDER: { [string]: number } = {
 	InputController = 3,
 	SkillHUDController = 4,
 	CombatVFXController = 5,
+	ZoneDropUIController = 6,
 }
 
 for _, module in controllersFolder:GetChildren() do

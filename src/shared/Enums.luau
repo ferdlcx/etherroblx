@@ -64,9 +64,9 @@ return {
 		Eclipse = "Eclipse",
 	},
 	Zone = {
-		Citadel = "Citadel",
-		Frontier = "Frontier",
-		Contested = "Contested",
-		Deadzone = "Deadzone",
+		Citadel = "The Citadel",
+		Frontier = "Frontier Sector",
+		Contested = "Contested Zone",
+		Deadzone = "The Deadzone",
 	},
 }

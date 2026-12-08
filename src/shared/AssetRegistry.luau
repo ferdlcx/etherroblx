@@ -11,7 +11,9 @@ return {
 	Sounds = {
 		BeaconHum = "rbxassetid://0",
 		PodInstall = "rbxassetid://0",
+		DropCommon = "rbxassetid://0",
 		DropRare = "rbxassetid://0",
+		ZoneEnter = "rbxassetid://0",
 		ct_flame_01 = "rbxassetid://0",
 		ct_stone_wall_01 = "rbxassetid://0",
 		ct_gale_dash_01 = "rbxassetid://0",

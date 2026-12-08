@@ -161,6 +161,7 @@ export type ProfileSnapshot = {
 	Loadout: Loadout,
 	Haul: { string },
 	Creds: number,
+	PityCounters: { [string]: number }?,
 	Revision: number,
 	ServerTime: number,
 }

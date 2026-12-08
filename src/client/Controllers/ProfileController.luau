@@ -51,6 +51,7 @@ local function cloneSnapshot(snapshot: ProfileSnapshot): ProfileSnapshot
 		},
 		Haul = table.clone(snapshot.Haul),
 		Creds = snapshot.Creds,
+		PityCounters = if type(snapshot.PityCounters) == "table" then table.clone(snapshot.PityCounters) else nil,
 		Revision = snapshot.Revision,
 		ServerTime = snapshot.ServerTime,
 	}
