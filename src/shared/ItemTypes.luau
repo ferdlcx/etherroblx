@@ -165,4 +165,19 @@ export type ProfileSnapshot = {
 	ServerTime: number,
 }
 
+export type SkillVFXKind = "Projectile" | "StoneWall" | "GaleDash" | "Impact" | "ReactionDuststorm"
+
+export type SkillVFXPayload = {
+	Kind: SkillVFXKind,
+	SkillId: string,
+	Element: Element,
+	CasterUserId: number,
+	Origin: Vector3,
+	TargetPosition: Vector3,
+	Direction: Vector3,
+	Radius: number,
+	Duration: number,
+	ProjectileSpeed: number?,
+}
+
 return {}

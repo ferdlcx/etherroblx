@@ -376,6 +376,58 @@ local function equipRigOnProfile(profile: Profile, itemUuid: string): (boolean, 
 	return true, nil
 end
 
+local function ensureStudioStarterCTLoadout(player: Player, profile: Profile): boolean
+	if not RunService:IsStudio() then
+		return false
+	end
+
+	local autoIds = Config.StarterKit.StudioAutoInstallCTIds
+	if type(autoIds) ~= "table" or #autoIds == 0 then
+		return false
+	end
+
+	-- Only auto-populate if all CT slots are currently empty so manual Pod tests in Fase 5 are respected.
+	for _, existingUuid in profile.Loadout.CT do
+		if type(existingUuid) == "string" and existingUuid ~= "" then
+			return false
+		end
+	end
+
+	local installedCount = 0
+	for slotIndex = 1, math.min(Config.CTSlots, #autoIds) do
+		local targetDefId = autoIds[slotIndex]
+		local matchedUuid: string? = nil
+
+		for _, invUuid in profile.Inventory do
+			local item = profile.Items[invUuid]
+			if
+				item ~= nil
+				and item.Pillar == "CT"
+				and item.Id == targetDefId
+				and item.Integrity > 0
+				and findInstalledCTSlotKey(profile.Loadout, invUuid) == nil
+			then
+				matchedUuid = invUuid
+				break
+			end
+		end
+
+		if matchedUuid ~= nil then
+			profile.Loadout.CT[tostring(slotIndex)] = matchedUuid
+			installedCount += 1
+		end
+	end
+
+	if installedCount > 0 then
+		print(
+			`[InventoryService] Studio pre-installed {installedCount} starter CT(s) into {player.Name}'s Loadout.CT for Fase 2 combat testing.`
+		)
+		return true
+	end
+
+	return false
+end
+
 local function grantStarterKitIfEligible(player: Player, profile: Profile): boolean
 	if profile.StarterKitGranted == true then
 		return false
@@ -418,7 +470,7 @@ local function grantStarterKitIfEligible(player: Player, profile: Profile): bool
 		grantItemList(starterConfig.StudioBonusItems)
 	end
 
-	-- Auto-equip configured starter Rig items only (CTs remain unequipped in Inventory until Pod Install).
+	-- Auto-equip configured starter Rig items only (in live servers CTs remain unequipped until Pod Install; Studio pre-installs starter CTs via ensureStudioStarterCTLoadout).
 	for _, rigDefId in starterConfig.AutoEquipRigIds do
 		local rigUuid = createdByDefId[rigDefId]
 		if rigUuid ~= nil then
@@ -426,8 +478,10 @@ local function grantStarterKitIfEligible(player: Player, profile: Profile): bool
 		end
 	end
 
+	ensureStudioStarterCTLoadout(player, profile)
+
 	print(
-		`[InventoryService] Granted starter kit to {player.Name} ({#profile.Inventory} item(s), {profile.Creds} Creds; CTs unequipped pending Install Pod).`
+		`[InventoryService] Granted starter kit to {player.Name} ({#profile.Inventory} item(s), {profile.Creds} Creds).`
 	)
 	return true
 end
@@ -944,6 +998,7 @@ function InventoryService:Start()
 	DataService:OnProfileLoaded(function(player: Player, profile: Profile)
 		repairProfileConsistency(profile)
 		grantStarterKitIfEligible(player, profile)
+		ensureStudioStarterCTLoadout(player, profile)
 		syncPlayerAttributesAndSnapshot(player, profile)
 	end)
 

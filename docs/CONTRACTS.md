@@ -20,6 +20,7 @@ Client -> Server (intent saja):
 Server -> Client (render saja):
 - `ProfileSync(snapshot: ProfileSnapshot)` (sinkronisasi state `Inventory`, `Items`, `Haul`, `Loadout`, `Creds` ke pemilik profile)
 - `ApplyStatus(statusName, duration)`
+- `ReplicateSkillVFX(payload: SkillVFXPayload)` (replikasi visual eksekusi CT & reaksi elemen dari server ke client; payload berisi `Kind`, `SkillId`, `Element`, `CasterUserId`, `Origin`, `TargetPosition`, `Direction`, `Radius`, `Duration`, `ProjectileSpeed`)
 - `DropNotify(itemId, rarity)`
 - `BeaconState(playerId, state, secondsLeft)`
 - `PodState(podId, state)`
