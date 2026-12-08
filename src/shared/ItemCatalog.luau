@@ -91,8 +91,8 @@ local RARITY_VISUALS: { [Rarity]: RarityVisual } = {
 local ITEMS: { [string]: CatalogEntry } = {
 	rig_mask_scrap_01 = {
 		Id = "rig_mask_scrap_01",
-		Name = "Scrap Breather Mask",
-		Description = "Makeshift dust-filter respirator pieced together from Frontier wreckage.",
+		Name = "Nomad Dust Scarf",
+		Description = "Simple woven linen trail scarf worn by rookie travelers across the Frontier meadows.",
 		Pillar = "Rig",
 		Rarity = "SCRAP",
 		Element = "TERRA",
@@ -100,8 +100,8 @@ local ITEMS: { [string]: CatalogEntry } = {
 	},
 	rig_visor_proto_01 = {
 		Id = "rig_visor_proto_01",
-		Name = "Proto Thermal Visor",
-		Description = "Standard Frontier visor calibrated for thermal targeting and baseline survival.",
+		Name = "Hunter Badge",
+		Description = "Standard guild-issued Hunter license badge imbued with warm ember resolve.",
 		Pillar = "Rig",
 		Rarity = "PROTO",
 		Element = "PYRO",
@@ -109,8 +109,8 @@ local ITEMS: { [string]: CatalogEntry } = {
 	},
 	rig_pauldron_cyber_01 = {
 		Id = "rig_pauldron_cyber_01",
-		Name = "Cyber Kinetic Pauldron",
-		Description = "Reinforced Contested-grade shoulder rig with aero-stabilized plating.",
+		Name = "Hunter Jacket",
+		Description = "Reinforced wind-runner field jacket tailored for seasoned Hunters entering canyon territory.",
 		Pillar = "Rig",
 		Rarity = "CYBER",
 		Element = "AERO",
@@ -118,8 +118,8 @@ local ITEMS: { [string]: CatalogEntry } = {
 	},
 	rig_cuff_proto_01 = {
 		Id = "rig_cuff_proto_01",
-		Name = "Proto Conduit Cuff",
-		Description = "Compact wrist conduit that stabilizes terrestrial shockwaves.",
+		Name = "Leather Gloves",
+		Description = "Sturdy stitched beast-hide gloves built for scaling rocky cliffs and handling Skill Cards.",
 		Pillar = "Rig",
 		Rarity = "PROTO",
 		Element = "TERRA",
@@ -127,8 +127,8 @@ local ITEMS: { [string]: CatalogEntry } = {
 	},
 	rig_visor_overclock_01 = {
 		Id = "rig_visor_overclock_01",
-		Name = "Overclock Thermal Visor",
-		Description = "High-output combat optic running hot pyro targeting subroutines.",
+		Name = "Tracker Boots",
+		Description = "Swift brass-buckled expedition boots favored by veteran trackers chasing canyon bounties.",
 		Pillar = "Rig",
 		Rarity = "OVERCLOCK",
 		Element = "PYRO",
@@ -136,8 +136,8 @@ local ITEMS: { [string]: CatalogEntry } = {
 	},
 	rig_mask_omega_01 = {
 		Id = "rig_mask_omega_01",
-		Name = "Omega Vanguard Mask",
-		Description = "Pressurized competitive-grade tactical mask channeling compressed wind currents.",
+		Name = "Gale Ranger Cloak",
+		Description = "Masterwork hooded ranger cloak woven with wind-blessed fibers for agile footwork.",
 		Pillar = "Rig",
 		Rarity = "OMEGA",
 		Element = "AERO",
@@ -145,8 +145,8 @@ local ITEMS: { [string]: CatalogEntry } = {
 	},
 	rig_pauldron_mythos_01 = {
 		Id = "rig_pauldron_mythos_01",
-		Name = "Mythos Warden Pauldron",
-		Description = "Relic-forged Crater Warden shoulder armor resonating with dense tectonic force.",
+		Name = "Ruin Guardian Mantle",
+		Description = "Ancient stone-crested shoulder mantle carved from the armor of a fallen Ruin Guardian.",
 		Pillar = "Rig",
 		Rarity = "MYTHOS",
 		Element = "TERRA",
@@ -154,8 +154,8 @@ local ITEMS: { [string]: CatalogEntry } = {
 	},
 	rig_cuff_anomaly_01 = {
 		Id = "rig_cuff_anomaly_01",
-		Name = "Anomaly Singularity Cuff",
-		Description = "Phase-distorted wrist gauntlet flickering between white-noise realities.",
+		Name = "Black-Star Bracers",
+		Description = "Mysterious monochrome Hunter bracers radiating an unwritten, otherworldly aura.",
 		Pillar = "Rig",
 		Rarity = "ANOMALY",
 		Element = "PYRO",
@@ -163,9 +163,9 @@ local ITEMS: { [string]: CatalogEntry } = {
 	},
 	ct_flame_01 = {
 		Id = "ct_flame_01",
-		Name = "CT: Flame",
+		Name = "Skill Card: Flame",
 		ShortName = "Flame",
-		Description = "Launches a concentrated pyro bolt that ignites targets over time. Must be Installed at an Install Pod.",
+		Description = "Greed Island-style Skill Card [PYRO]. Releases a focused fire bolt from the card seal that burns foes over time. Bind at a Citadel Install Pod.",
 		Pillar = "CT",
 		Rarity = "PROTO",
 		Element = "PYRO",
@@ -174,9 +174,9 @@ local ITEMS: { [string]: CatalogEntry } = {
 	},
 	ct_stone_wall_01 = {
 		Id = "ct_stone_wall_01",
-		Name = "CT: Stone Wall",
+		Name = "Skill Card: Stone Wall",
 		ShortName = "Stone Wall",
-		Description = "Raises a dense earthen barrier that blocks movement and slows nearby foes. Must be Installed at an Install Pod.",
+		Description = "Greed Island-style Skill Card [TERRA]. Conjures a solid earthen ridge that blocks paths and slows nearby foes. Bind at a Citadel Install Pod.",
 		Pillar = "CT",
 		Rarity = "PROTO",
 		Element = "TERRA",
@@ -185,9 +185,9 @@ local ITEMS: { [string]: CatalogEntry } = {
 	},
 	ct_gale_dash_01 = {
 		Id = "ct_gale_dash_01",
-		Name = "CT: Gale Dash",
+		Name = "Skill Card: Gale Dash",
 		ShortName = "Gale Dash",
-		Description = "Propels forward on compressed wind, knocking enemies back. Must be Installed at an Install Pod.",
+		Description = "Greed Island-style Skill Card [AERO]. Unleashes a swift wind-step burst forward, knocking enemies back. Bind at a Citadel Install Pod.",
 		Pillar = "CT",
 		Rarity = "PROTO",
 		Element = "AERO",
@@ -197,7 +197,7 @@ local ITEMS: { [string]: CatalogEntry } = {
 	shard_garuda_01 = {
 		Id = "shard_garuda_01",
 		Name = "Shard of Garuda",
-		Description = "Hovering solar-wind relic radiating AERO + LUX currents across the wearer's back.",
+		Description = "Ancient sky-spirit relic hovering behind the Hunter, radiating warm AERO + LUX wind currents.",
 		Pillar = "Shard",
 		Rarity = "ETERNAL",
 		Element = "AERO",
@@ -329,11 +329,11 @@ function ItemCatalog.GetDescription(itemId: string, pillar: Pillar): string
 		return entry.Description
 	end
 	if pillar == "CT" then
-		return "Data-Cartridge skill module. Requires installation at a Citadel Install Pod."
+		return "Greed Island-style Skill Card (CT). Bind into your active deck at a Citadel Install Pod."
 	elseif pillar == "Shard" then
-		return "Hovering back relic radiating passive elemental resonance."
+		return "Ancient relic hovering behind the Hunter, radiating passive elemental aura."
 	end
-	return "Tactical Rig equipment module."
+	return "Hunter adventure gear (Rig)."
 end
 
 function ItemCatalog.GetRigSlot(itemId: string): RigSlot?

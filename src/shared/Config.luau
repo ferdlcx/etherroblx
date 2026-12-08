@@ -127,9 +127,9 @@ return {
 				PvPEnabled = false,
 				DropMultiplier = 0,
 				LootDestination = "Inventory",
-				HexColor = "#D6E8FF",
-				BannerSubtitle = "SAFE ZONE // PVP DISABLED",
-				HudStatusTag = "SAFE • NO PVP",
+				HexColor = "#F3E3C3",
+				BannerSubtitle = "Hunter Town Sanctuary • Safe Zone (No PvP)",
+				HudStatusTag = "SAFE TOWN • NO PVP",
 			},
 			["Frontier Sector"] = {
 				Tier = 2,
@@ -137,8 +137,8 @@ return {
 				PvPEnabled = false,
 				DropMultiplier = 1.0,
 				LootDestination = "Inventory",
-				HexColor = "#39FF14",
-				BannerSubtitle = "EARLY GRIND // 1.0x DROP • LOOT TO INVENTORY",
+				HexColor = "#6BCF63",
+				BannerSubtitle = "Open Meadows & Woods • 1.0x Drop to Inventory",
 				HudStatusTag = "1.0x DROP • NO PVP",
 			},
 			["Contested Zone"] = {
@@ -147,8 +147,8 @@ return {
 				PvPEnabled = true,
 				DropMultiplier = 1.5,
 				LootDestination = "Haul",
-				HexColor = "#FFD700",
-				BannerSubtitle = "FREE PVP // 1.5x DROP • LOOT ENTERS HAUL",
+				HexColor = "#E5C158",
+				BannerSubtitle = "Rocky Canyon Wilds • 1.5x Drop Enters Haul (Free PvP)",
 				HudStatusTag = "1.5x DROP • FREE PVP • HAUL",
 			},
 			["The Deadzone"] = {
@@ -157,8 +157,8 @@ return {
 				PvPEnabled = true,
 				DropMultiplier = 2.5,
 				LootDestination = "Haul",
-				HexColor = "#FF1E42",
-				BannerSubtitle = "ENDGAME PVP // 2.5x DROP • EXTREME RISK",
+				HexColor = "#D94B5A",
+				BannerSubtitle = "Forbidden Ruins • 2.5x Drop Extreme Risk (Free PvP)",
 				HudStatusTag = "2.5x DROP • FREE PVP • HAUL",
 			},
 		},
@@ -173,6 +173,7 @@ return {
 		ContestedNormalStatScale = 1.35,
 		Archetypes = {
 			DroneStalker = {
+				DisplayName = "Forest Beast",
 				MaxHealth = 90,
 				WalkSpeed = 16,
 				PatrolSpeed = 10,
@@ -191,6 +192,7 @@ return {
 				BonusDropChance = 0,
 			},
 			SentinelBrute = {
+				DisplayName = "Canyon Bandit",
 				MaxHealth = 175,
 				WalkSpeed = 11,
 				PatrolSpeed = 7.5,
@@ -209,6 +211,7 @@ return {
 				BonusDropChance = 0,
 			},
 			ContestedMiniBoss = {
+				DisplayName = "Ruin Guardian",
 				MaxHealth = 650,
 				WalkSpeed = 12,
 				PatrolSpeed = 8,

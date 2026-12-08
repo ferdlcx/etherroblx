@@ -1,8 +1,8 @@
 --!strict
--- Server-authoritative Mob Spawner, Respawner, and Patrol/Aggro/Attack AI (Phase 3.2):
--- Spawns 2 mob archetypes (DroneStalker, SentinelBrute) across Frontier Sector & Contested Zone
--- plus 1 ContestedMiniBoss (Crater Warden) in Contested Zone using ServerStorage.MobPrefabs.
--- Connects all damage/CC through CombatService and rewards through DropService.
+-- Server-authoritative Mob Spawner, Respawner, and Patrol/Aggro/Attack AI (Phase 3.2 — HxH Natural Adventure Theme):
+-- Spawns 2 mob archetypes (Forest Beast [key: DroneStalker], Canyon Bandit [key: SentinelBrute]) across Frontier Sector & Contested Zone
+-- plus 1 ContestedMiniBoss (Ruin Guardian [key: ContestedMiniBoss]) in Contested Zone using ServerStorage.MobPrefabs.
+-- Preserves 3.1 prefab/spawn keys while presenting HxH world display names. Connects all damage/CC through CombatService and rewards through DropService.
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
@@ -38,6 +38,7 @@ type ActiveMob = {
 	Humanoid: Humanoid,
 	RootPart: BasePart,
 	ArchetypeId: MobArchetypeId,
+	DisplayName: string,
 	ZoneName: string,
 	IsMiniBoss: boolean,
 	HomePosition: Vector3,
@@ -68,6 +69,12 @@ local VALID_ARCHETYPES: { [string]: MobArchetypeId } = {
 	DroneStalker = "DroneStalker",
 	SentinelBrute = "SentinelBrute",
 	ContestedMiniBoss = "ContestedMiniBoss",
+}
+
+local DEFAULT_MOB_DISPLAY_NAMES: { [MobArchetypeId]: string } = {
+	DroneStalker = "Forest Beast",
+	SentinelBrute = "Canyon Bandit",
+	ContestedMiniBoss = "Ruin Guardian",
 }
 
 local MobService = {}
@@ -114,6 +121,68 @@ local function cloneMobPrefab(archetypeId: MobArchetypeId): Model
 	return MobPrefabBuilder.BuildMobModel(archetypeId)
 end
 
+local function applyMobOverheadDisplayName(model: Model, displayName: string, isMiniBoss: boolean)
+	local head = model:FindFirstChild("Head")
+	if head == nil then
+		return
+	end
+
+	local billboard = head:FindFirstChild("OverheadStatusBar")
+	if billboard == nil or not billboard:IsA("BillboardGui") then
+		return
+	end
+
+	local container = billboard:FindFirstChild("Container")
+	local rootUi: Instance = if container ~= nil then container else billboard
+
+	if container ~= nil and container:IsA("Frame") then
+		container.BackgroundColor3 = Color3.fromHex("#23262E")
+		local stroke = container:FindFirstChildOfClass("UIStroke")
+		if stroke ~= nil then
+			stroke.Color = if isMiniBoss then Color3.fromHex("#E5C158") else Color3.fromHex("#6E768A")
+		end
+	end
+
+	local textLabels: { TextLabel } = {}
+	for _, desc in rootUi:GetDescendants() do
+		if desc:IsA("TextLabel") then
+			table.insert(textLabels, desc)
+		end
+	end
+
+	local upperName = string.upper(displayName)
+	if #textLabels == 1 then
+		local lbl = textLabels[1]
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextColor3 = if isMiniBoss then Color3.fromHex("#F5ECD7") else Color3.fromHex("#EFE6D5")
+		lbl.Text = if isMiniBoss then `MINI-BOSS • {upperName}` else upperName
+	elseif #textLabels >= 2 then
+		local assignedName = false
+		for _, lbl in textLabels do
+			local lower = string.lower(lbl.Name)
+			if string.find(lower, "name") ~= nil or string.find(lower, "title") ~= nil then
+				lbl.Font = Enum.Font.GothamBold
+				lbl.TextColor3 = Color3.fromHex("#F5ECD7")
+				lbl.Text = upperName
+				assignedName = true
+			elseif
+				string.find(lower, "tag") ~= nil
+				or string.find(lower, "tier") ~= nil
+				or string.find(lower, "role") ~= nil
+				or string.find(lower, "sub") ~= nil
+				or string.find(lower, "boss") ~= nil
+			then
+				lbl.Font = Enum.Font.GothamSemibold
+				lbl.TextColor3 = if isMiniBoss then Color3.fromHex("#E5C158") else Color3.fromHex("#CBD2E1")
+				lbl.Text = if isMiniBoss then "MINI-BOSS" else "WILD FOE"
+			end
+		end
+		if not assignedName then
+			textLabels[1].Text = if isMiniBoss then `MINI-BOSS • {upperName}` else upperName
+		end
+	end
+end
+
 local function updateMobOverheadBar(model: Model, humanoid: Humanoid, accentColor: Color3)
 	local head = model:FindFirstChild("Head")
 	if head == nil then
@@ -136,7 +205,7 @@ local function updateMobOverheadBar(model: Model, humanoid: Humanoid, accentColo
 	if fill ~= nil and fill:IsA("Frame") then
 		local ratio = math.clamp(humanoid.Health / math.max(1, humanoid.MaxHealth), 0, 1)
 		fill.Size = UDim2.fromScale(ratio, 1)
-		fill.BackgroundColor3 = if ratio <= 0.25 then Color3.fromHex("#FF1E42") else accentColor
+		fill.BackgroundColor3 = if ratio <= 0.25 then Color3.fromHex("#D94B5A") else accentColor
 	end
 end
 
@@ -144,16 +213,16 @@ local function spawnAttackTelegraphRing(position: Vector3, radius: number, durat
 	local ring = Instance.new("Part")
 	ring.Name = "MobAttackTelegraph"
 	ring.Shape = Enum.PartType.Cylinder
-	ring.Size = Vector3.new(0.14, radius * 2, radius * 2)
+	ring.Size = Vector3.new(0.12, radius * 2, radius * 2)
 	ring.CFrame = CFrame.new(position.X, position.Y, position.Z) * CFrame.Angles(0, 0, math.rad(90))
 	ring.Anchored = true
 	ring.CanCollide = false
 	ring.CanQuery = false
 	ring.CanTouch = false
 	ring.CastShadow = false
-	ring.Material = Enum.Material.Neon
+	ring.Material = Enum.Material.SmoothPlastic
 	ring.Color = color
-	ring.Transparency = 0.52
+	ring.Transparency = 0.45
 	ring.Parent = CombatService:GetEffectsFolder()
 
 	Debris:AddItem(ring, duration)
@@ -460,14 +529,20 @@ local function spawnMobAtSlot(slot: SpawnSlot)
 		then Config.Mobs.ContestedNormalStatScale
 		else 1.0
 
+	local displayName = if type(cfg.DisplayName) == "string" and cfg.DisplayName ~= ""
+		then cfg.DisplayName
+		else (DEFAULT_MOB_DISPLAY_NAMES[slot.ArchetypeId] or slot.ArchetypeId)
+
 	local maxHealth = math.max(10, math.round((cfg.MaxHealth or prefabSpec.MaxHealth) * statScale))
 	local attackDamage = math.max(1, math.round((cfg.AttackDamage or 10) * statScale))
 	local chaseSpeed = cfg.WalkSpeed or prefabSpec.WalkSpeed
 	local patrolSpeed = cfg.PatrolSpeed or math.max(6, chaseSpeed * 0.65)
-	local accentColor = if not slot.IsMiniBoss and slot.ZoneName == Enums.Zone.Contested
-		then Color3.fromRGB(224, 168, 42)
-		else prefabSpec.AccentColor
+	local accentColor = if slot.IsMiniBoss
+		then Color3.fromHex("#E5C158")
+		elseif slot.ZoneName == Enums.Zone.Contested then Color3.fromHex("#D99B38")
+		else Color3.fromHex("#6BCF63")
 
+	humanoid.DisplayName = displayName
 	humanoid.MaxHealth = maxHealth
 	humanoid.Health = maxHealth
 	humanoid.WalkSpeed = patrolSpeed
@@ -482,6 +557,7 @@ local function spawnMobAtSlot(slot: SpawnSlot)
 	model:SetAttribute("IsHostile", true)
 	model:SetAttribute("IsMiniBoss", slot.IsMiniBoss)
 	model:SetAttribute("MobArchetype", slot.ArchetypeId)
+	model:SetAttribute("DisplayName", displayName)
 	model:SetAttribute("ZoneName", slot.ZoneName)
 	model:SetAttribute("SpawnSlotId", slot.SlotId)
 	model:SetAttribute("ActiveElements", "")
@@ -497,6 +573,7 @@ local function spawnMobAtSlot(slot: SpawnSlot)
 	end)
 
 	CombatService:SetBaseWalkSpeed(humanoid, patrolSpeed)
+	applyMobOverheadDisplayName(model, displayName, slot.IsMiniBoss)
 	updateMobOverheadBar(model, humanoid, accentColor)
 
 	local now = os.clock()
@@ -506,6 +583,7 @@ local function spawnMobAtSlot(slot: SpawnSlot)
 		Humanoid = humanoid,
 		RootPart = rootPart,
 		ArchetypeId = slot.ArchetypeId,
+		DisplayName = displayName,
 		ZoneName = slot.ZoneName,
 		IsMiniBoss = slot.IsMiniBoss,
 		HomePosition = slot.HomePosition,

@@ -1,5 +1,5 @@
 --!strict
--- Procedural Ambient Dark MMORPG UI for Inventory, Haul ("Loot Trip"), Loadout, and Creds synced via ProfileController.
+-- Procedural Clean HxH Adventure / Card Binder UI for Inventory, Haul ("Loot Trip"), Loadout, and Creds synced via ProfileController.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -26,22 +26,23 @@ local RIG_SLOT_ORDER: { RigSlot } = {
 }
 
 local PALETTE = {
-	Backdrop = Color3.fromHex("#05060A"),
-	SurfacePrimary = Color3.fromHex("#0A0D14"),
-	SurfaceSecondary = Color3.fromHex("#101521"),
-	SurfaceCard = Color3.fromHex("#131926"),
-	SurfaceCardSelected = Color3.fromHex("#1A2336"),
-	SurfaceElevated = Color3.fromHex("#182032"),
-	BorderDim = Color3.fromHex("#232C3F"),
-	BorderSubtle = Color3.fromHex("#2F3B54"),
-	TextPrimary = Color3.fromHex("#EAEEF7"),
-	TextSecondary = Color3.fromHex("#9AA6BF"),
-	TextMuted = Color3.fromHex("#5F6B85"),
-	AccentCyan = Color3.fromHex("#00D4FF"),
-	AccentGold = Color3.fromHex("#FFD700"),
-	AccentWarning = Color3.fromHex("#FFB020"),
-	AccentDanger = Color3.fromHex("#FF1E42"),
-	AccentHealthy = Color3.fromHex("#39FF14"),
+	Backdrop = Color3.fromHex("#161412"),
+	SurfacePrimary = Color3.fromHex("#252830"),
+	SurfaceSecondary = Color3.fromHex("#2E323D"),
+	SurfaceCard = Color3.fromHex("#363B48"),
+	SurfaceCardSelected = Color3.fromHex("#464034"),
+	SurfaceElevated = Color3.fromHex("#404656"),
+	BorderDim = Color3.fromHex("#52586A"),
+	BorderSubtle = Color3.fromHex("#7A8296"),
+	TextPrimary = Color3.fromHex("#F6EFE2"),
+	TextSecondary = Color3.fromHex("#C8C2B4"),
+	TextMuted = Color3.fromHex("#918C80"),
+	AccentGold = Color3.fromHex("#E5C158"),
+	AccentCream = Color3.fromHex("#F5ECD7"),
+	AccentSilver = Color3.fromHex("#CBD2E1"),
+	AccentWarning = Color3.fromHex("#E69F3B"),
+	AccentDanger = Color3.fromHex("#D94B5A"),
+	AccentHealthy = Color3.fromHex("#5EC269"),
 }
 
 type SlotWidget = {
@@ -220,12 +221,12 @@ local function renderDetailPanel()
 	local item: ItemInstance? = if snapshot ~= nil and uuid ~= nil then snapshot.Items[uuid] else nil
 
 	if snapshot == nil or item == nil then
-		titleLbl.Text = "Select an Item"
+		titleLbl.Text = "Select a Card or Gear"
 		titleLbl.TextColor3 = PALETTE.TextSecondary
-		metaLbl.Text = "Click any item in Inventory, Haul, or Loadout to inspect."
+		metaLbl.Text = "Select any slot in your Binder, Haul, or Loadout to inspect."
 		metaLbl.TextColor3 = PALETTE.TextMuted
 		locLbl.Text = ""
-		descLbl.Text = "Rigs can be equipped directly from Citadel Inventory. Data-Cartridges (CT) require an Install Pod inside The Citadel."
+		descLbl.Text = "Hunter Rigs can be equipped directly from Citadel Inventory. Skill Cards (CT) must be bound into your active deck at an Install Pod inside The Citadel."
 		intLbl.Text = "INTEGRITY  -- / --"
 		intFill.Size = UDim2.new(0, 0, 1, 0)
 		intFill.BackgroundColor3 = PALETTE.BorderSubtle
@@ -254,11 +255,11 @@ local function renderDetailPanel()
 
 	local pillarSubtitle = item.Pillar
 	if item.Pillar == "Rig" and rigSlot ~= nil then
-		pillarSubtitle = `Rig ({rigSlot})`
+		pillarSubtitle = `Hunter Rig ({rigSlot})`
 	elseif item.Pillar == "CT" then
-		pillarSubtitle = "CT (Data-Cartridge)"
+		pillarSubtitle = "CT • Skill Card"
 	elseif item.Pillar == "Shard" then
-		pillarSubtitle = "Shard Relic"
+		pillarSubtitle = "Shard • Back Relic"
 	end
 
 	local levelTag = if item.Level > 0 then ` +{item.Level}` else ""
@@ -270,18 +271,18 @@ local function renderDetailPanel()
 
 	if equippedRig and equippedSlotName ~= nil then
 		locLbl.Text = `STATUS: EQUIPPED ({string.upper(equippedSlotName)} SLOT)`
-		locLbl.TextColor3 = PALETTE.AccentCyan
+		locLbl.TextColor3 = PALETTE.AccentGold
 	elseif installedCTSlot ~= nil then
-		locLbl.Text = `STATUS: INSTALLED (CT SLOT {installedCTSlot})`
-		locLbl.TextColor3 = PALETTE.AccentCyan
+		locLbl.Text = `STATUS: BOUND IN CARD SLOT {installedCTSlot}`
+		locLbl.TextColor3 = PALETTE.AccentGold
 	elseif isActiveShard then
-		locLbl.Text = "STATUS: ACTIVE SHARD"
-		locLbl.TextColor3 = PALETTE.AccentCyan
+		locLbl.Text = "STATUS: ACTIVE RELIC SHARD"
+		locLbl.TextColor3 = PALETTE.AccentGold
 	elseif inHaul then
 		locLbl.Text = "LOCATION: HAUL (LOOT TRIP — EXTRACT TO CITADEL)"
 		locLbl.TextColor3 = PALETTE.AccentWarning
 	else
-		locLbl.Text = "LOCATION: CITADEL INVENTORY"
+		locLbl.Text = "LOCATION: CITADEL BINDER & INVENTORY"
 		locLbl.TextColor3 = PALETTE.TextMuted
 	end
 
@@ -366,35 +367,35 @@ local function renderDetailPanel()
 			actionBtn.TextColor3 = PALETTE.TextPrimary
 			actionStroke.Color = PALETTE.BorderSubtle
 		else
-			actionBtn.Text = "EQUIP RIG"
+			actionBtn.Text = "EQUIP HUNTER RIG"
 			actionBtn.Active = true
 			actionBtn.AutoButtonColor = true
-			actionBtn.BackgroundColor3 = Color3.fromHex("#0D2636")
-			actionBtn.TextColor3 = PALETTE.AccentCyan
-			actionStroke.Color = PALETTE.AccentCyan
+			actionBtn.BackgroundColor3 = Color3.fromHex("#3D3422")
+			actionBtn.TextColor3 = PALETTE.AccentCream
+			actionStroke.Color = PALETTE.AccentGold
 		end
 	elseif item.Pillar == "CT" then
 		actionBtn.Visible = false
 		podFrame.Visible = true
 		if inHaul then
-			podLbl.Text = "INSTALL POD REQUIRED — Extract this Haul to The Citadel first, then enter an Install Pod to install CT."
+			podLbl.Text = "INSTALL POD REQUIRED — Return this Haul to The Citadel first, then use an Install Pod to bind this Skill Card."
 		elseif installedCTSlot ~= nil then
-			podLbl.Text = `INSTALLED IN SLOT {installedCTSlot} — Enter a Citadel Install Pod to uninstall or swap this CT.`
+			podLbl.Text = `BOUND IN CARD SLOT {installedCTSlot} — Visit a Citadel Install Pod to unbind or swap this Skill Card.`
 		elseif isCorrupted then
-			podLbl.Text = "CORRUPTED CT — Repair with a Nano-Kit before installing at a Citadel Install Pod."
+			podLbl.Text = "CORRUPTED SKILL CARD — Repair with a Nano-Kit before binding at a Citadel Install Pod."
 		else
-			podLbl.Text = "INSTALL POD ONLY — Data-Cartridges (CT) cannot be equipped from Inventory. Enter an Install Pod in The Citadel."
+			podLbl.Text = "INSTALL POD ONLY — Skill Cards (CT) cannot be bound directly from the Binder. Visit an Install Pod in The Citadel."
 		end
 	else
 		-- Shard pillar
 		actionBtn.Visible = false
 		podFrame.Visible = true
 		if isActiveShard then
-			podLbl.Text = "ACTIVE SHARD — Radiating passive elemental aura on your back."
+			podLbl.Text = "ACTIVE SHARD — Radiating passive elemental aura behind your Hunter."
 		elseif inHaul then
-			podLbl.Text = "SHARD IN HAUL — Extract safely to The Citadel to attune this Shard."
+			podLbl.Text = "SHARD IN HAUL — Return safely to The Citadel to attune this Shard."
 		else
-			podLbl.Text = "SHARD RELIC — Back resonance attunement unlocks in Fase 6."
+			podLbl.Text = "RELIC SHARD — Back aura attunement unlocks in Fase 6."
 		end
 	end
 end
@@ -444,7 +445,7 @@ local function renderLoadoutPanel()
 		local widget = ctSlotWidgets[slotIndex]
 		if widget ~= nil then
 			local ctUuid = if snapshot ~= nil then snapshot.Loadout.CT[tostring(slotIndex)] else nil
-			updateSlotWidget(widget, snapshot, `CT SLOT {slotIndex}`, ctUuid, "Pod Install Only")
+			updateSlotWidget(widget, snapshot, `SKILL CARD {slotIndex}`, ctUuid, "Bind at Install Pod")
 		end
 	end
 
@@ -475,15 +476,15 @@ local function renderItemGrid()
 	if tabInventoryButton ~= nil and tabInventoryStroke ~= nil then
 		local isInv = activeTab == "Inventory"
 		tabInventoryButton.Text = `INVENTORY ({invCount})`
-		tabInventoryButton.BackgroundColor3 = if isInv then PALETTE.SurfaceElevated else PALETTE.SurfaceSecondary
-		tabInventoryButton.TextColor3 = if isInv then PALETTE.TextPrimary else PALETTE.TextSecondary
-		tabInventoryStroke.Color = if isInv then PALETTE.AccentCyan else PALETTE.BorderDim
+		tabInventoryButton.BackgroundColor3 = if isInv then PALETTE.SurfaceCardSelected else PALETTE.SurfaceSecondary
+		tabInventoryButton.TextColor3 = if isInv then PALETTE.AccentCream else PALETTE.TextSecondary
+		tabInventoryStroke.Color = if isInv then PALETTE.AccentGold else PALETTE.BorderDim
 	end
 
 	if tabHaulButton ~= nil and tabHaulStroke ~= nil then
 		local isHaul = activeTab == "Haul"
 		tabHaulButton.Text = `HAUL • LOOT TRIP ({haulCount})`
-		tabHaulButton.BackgroundColor3 = if isHaul then Color3.fromHex("#261B0D") else PALETTE.SurfaceSecondary
+		tabHaulButton.BackgroundColor3 = if isHaul then Color3.fromHex("#3D3120") else PALETTE.SurfaceSecondary
 		tabHaulButton.TextColor3 = if isHaul then PALETTE.AccentWarning else PALETTE.TextSecondary
 		tabHaulStroke.Color = if isHaul then PALETTE.AccentWarning else PALETTE.BorderDim
 	end
@@ -492,7 +493,7 @@ local function renderItemGrid()
 
 	if snapshot == nil then
 		emptyLbl.Visible = true
-		emptyLbl.Text = "Synchronizing profile with Citadel mainframe..."
+		emptyLbl.Text = "Opening Hunter Binder..."
 		return
 	end
 
@@ -500,9 +501,9 @@ local function renderItemGrid()
 	if #sourceUuids == 0 then
 		emptyLbl.Visible = true
 		if activeTab == "Inventory" then
-			emptyLbl.Text = "No items in Citadel Inventory."
+			emptyLbl.Text = "No cards or gear stored in Citadel Inventory."
 		else
-			emptyLbl.Text = "Haul is empty for this trip.\nLoot gathered outside The Citadel appears here until extracted."
+			emptyLbl.Text = "Haul is empty for this trip.\nLoot gathered in Contested hunting grounds stays here until you return to The Citadel."
 		end
 		return
 	end
@@ -524,59 +525,72 @@ local function renderItemGrid()
 			card.AutoButtonColor = false
 			card.Text = ""
 			card.BackgroundColor3 = if isSelected then PALETTE.SurfaceCardSelected else PALETTE.SurfaceCard
-			card.BackgroundTransparency = 0.06
-			card.Size = UDim2.new(0.485, 0, 0, 74)
+			card.BackgroundTransparency = 0.03
+			card.Size = UDim2.new(0.485, 0, 0, 76)
 			card.Parent = scroll
-			addCorner(card, 7)
+			addCorner(card, 6)
 
 			local stroke = addStroke(
 				card,
-				if isSelected then PALETTE.TextPrimary else visual.Color,
-				if isSelected then 1.6 else 1,
-				if isSelected then 0.05 else 0.35
+				if isSelected then PALETTE.AccentGold else visual.Color,
+				if isSelected then 1.8 else 1.1,
+				if isSelected then 0.04 else 0.3
 			)
+
+			-- Inner Greed Island card binder pocket frame.
+			local innerBorder = Instance.new("Frame")
+			innerBorder.Name = "BinderCardFrame"
+			innerBorder.BackgroundTransparency = 1
+			innerBorder.Position = UDim2.new(0, 4, 0, 4)
+			innerBorder.Size = UDim2.new(1, -8, 1, -8)
+			innerBorder.Parent = card
+			addCorner(innerBorder, 4)
+			addStroke(innerBorder, PALETTE.AccentSilver, 1, 0.72)
 
 			local accentStrip = Instance.new("Frame")
 			accentStrip.Name = "RarityStrip"
 			accentStrip.BorderSizePixel = 0
 			accentStrip.BackgroundColor3 = visual.Color
-			accentStrip.Size = UDim2.new(0, 4, 1, -12)
-			accentStrip.Position = UDim2.new(0, 5, 0, 6)
+			accentStrip.Size = UDim2.new(0, 4, 1, -14)
+			accentStrip.Position = UDim2.new(0, 7, 0, 7)
 			accentStrip.Parent = card
-			addCorner(accentStrip, 3)
+			addCorner(accentStrip, 2)
 			applyRarityGradientOrClear(accentStrip, item.Rarity)
 
 			local nameLabel = Instance.new("TextLabel")
 			nameLabel.BackgroundTransparency = 1
-			nameLabel.Position = UDim2.new(0, 16, 0, 8)
-			nameLabel.Size = UDim2.new(1, -24, 0, 20)
+			nameLabel.Position = UDim2.new(0, 17, 0, 8)
+			nameLabel.Size = UDim2.new(1, -26, 0, 20)
 			nameLabel.Font = Enum.Font.GothamBold
 			nameLabel.TextSize = 13
 			nameLabel.TextXAlignment = Enum.TextXAlignment.Left
 			nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
-			nameLabel.TextColor3 = visual.Color
+			nameLabel.TextColor3 = if isSelected then PALETTE.AccentCream else visual.Color
 			nameLabel.Text = ItemCatalog.GetDisplayName(item.Id)
 			nameLabel.Parent = card
 
 			local subLabel = Instance.new("TextLabel")
 			subLabel.BackgroundTransparency = 1
-			subLabel.Position = UDim2.new(0, 16, 0, 29)
-			subLabel.Size = UDim2.new(1, -24, 0, 16)
+			subLabel.Position = UDim2.new(0, 17, 0, 29)
+			subLabel.Size = UDim2.new(1, -26, 0, 16)
 			subLabel.Font = Enum.Font.GothamMedium
 			subLabel.TextSize = 11
 			subLabel.TextXAlignment = Enum.TextXAlignment.Left
 			subLabel.TextColor3 = PALETTE.TextSecondary
 			local rigSlot = ItemCatalog.GetRigSlot(item.Id)
-			local categoryTag = if item.Pillar == "Rig" and rigSlot ~= nil then `Rig • {rigSlot}` else item.Pillar
+			local categoryTag = if item.Pillar == "Rig" and rigSlot ~= nil
+				then `Rig • {rigSlot}`
+				elseif item.Pillar == "CT" then "Skill Card"
+				else "Relic Shard"
 			subLabel.Text = `{item.Rarity}  |  {categoryTag}  |  {item.Element}`
 			subLabel.Parent = card
 
 			local footerLabel = Instance.new("TextLabel")
 			footerLabel.BackgroundTransparency = 1
-			footerLabel.Position = UDim2.new(0, 16, 0, 48)
-			footerLabel.Size = UDim2.new(1, -24, 0, 16)
-			footerLabel.Font = Enum.Font.Code
-			footerLabel.TextSize = 11
+			footerLabel.Position = UDim2.new(0, 17, 0, 48)
+			footerLabel.Size = UDim2.new(1, -26, 0, 16)
+			footerLabel.Font = Enum.Font.GothamSemibold
+			footerLabel.TextSize = 10
 			footerLabel.TextXAlignment = Enum.TextXAlignment.Left
 
 			if item.Integrity <= 0 then
@@ -584,18 +598,18 @@ local function renderItemGrid()
 				footerLabel.TextColor3 = PALETTE.AccentDanger
 			elseif equippedRig then
 				footerLabel.Text = `EQUIPPED  •  INT {item.Integrity}%`
-				footerLabel.TextColor3 = PALETTE.AccentCyan
+				footerLabel.TextColor3 = PALETTE.AccentGold
 			elseif installedSlot ~= nil then
-				footerLabel.Text = `INSTALLED [S{installedSlot}]  •  INT {item.Integrity}%`
-				footerLabel.TextColor3 = PALETTE.AccentCyan
+				footerLabel.Text = `BOUND [SLOT {installedSlot}]  •  INT {item.Integrity}%`
+				footerLabel.TextColor3 = PALETTE.AccentGold
 			elseif isActiveShard then
 				footerLabel.Text = `ACTIVE SHARD  •  INT {item.Integrity}%`
-				footerLabel.TextColor3 = PALETTE.AccentCyan
+				footerLabel.TextColor3 = PALETTE.AccentGold
 			elseif activeTab == "Haul" then
 				footerLabel.Text = `IN HAUL  •  INT {item.Integrity}%`
 				footerLabel.TextColor3 = PALETTE.AccentWarning
 			elseif item.Pillar == "CT" then
-				footerLabel.Text = `POD INSTALL  •  INT {item.Integrity}%`
+				footerLabel.Text = `POD BIND  •  INT {item.Integrity}%`
 				footerLabel.TextColor3 = PALETTE.TextMuted
 			else
 				footerLabel.Text = `INTEGRITY {item.Integrity}%`
@@ -694,7 +708,7 @@ local function createSlotWidget(parent: Instance, layoutOrder: number): SlotWidg
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.Position = UDim2.new(0, 14, 0, 5)
 	titleLabel.Size = UDim2.new(1, -20, 0, 14)
-	titleLabel.Font = Enum.Font.Code
+	titleLabel.Font = Enum.Font.GothamSemibold
 	titleLabel.TextSize = 10
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	titleLabel.TextColor3 = PALETTE.TextMuted
@@ -774,18 +788,18 @@ local function buildProceduralUI()
 	local credsPill = Instance.new("Frame")
 	credsPill.Name = "CredsPill"
 	credsPill.BackgroundColor3 = PALETTE.SurfacePrimary
-	credsPill.BackgroundTransparency = 0.12
+	credsPill.BackgroundTransparency = 0.08
 	credsPill.Size = UDim2.new(0, 118, 0, 36)
 	credsPill.LayoutOrder = 1
 	credsPill.Parent = hudCluster
 	addCorner(credsPill, 8)
-	addStroke(credsPill, PALETTE.BorderDim, 1, 0.25)
+	addStroke(credsPill, PALETTE.AccentGold, 1.1, 0.35)
 
 	local credsText = Instance.new("TextLabel")
 	credsText.BackgroundTransparency = 1
 	credsText.Size = UDim2.new(1, -16, 1, 0)
 	credsText.Position = UDim2.new(0, 8, 0, 0)
-	credsText.Font = Enum.Font.Code
+	credsText.Font = Enum.Font.GothamBold
 	credsText.TextSize = 12
 	credsText.TextColor3 = PALETTE.AccentGold
 	credsText.TextXAlignment = Enum.TextXAlignment.Center
@@ -798,15 +812,15 @@ local function buildProceduralUI()
 	toggleBtn.LayoutOrder = 2
 	toggleBtn.AutoButtonColor = true
 	toggleBtn.BackgroundColor3 = PALETTE.SurfacePrimary
-	toggleBtn.BackgroundTransparency = 0.08
+	toggleBtn.BackgroundTransparency = 0.06
 	toggleBtn.Size = UDim2.new(0, 120, 0, 36)
 	toggleBtn.Font = Enum.Font.GothamBold
 	toggleBtn.TextSize = 12
-	toggleBtn.TextColor3 = PALETTE.TextPrimary
-	toggleBtn.Text = "INVENTORY [TAB]"
+	toggleBtn.TextColor3 = PALETTE.AccentCream
+	toggleBtn.Text = "BINDER [TAB]"
 	toggleBtn.Parent = hudCluster
 	addCorner(toggleBtn, 8)
-	addStroke(toggleBtn, PALETTE.AccentCyan, 1, 0.35)
+	addStroke(toggleBtn, PALETTE.AccentGold, 1.2, 0.25)
 	hudToggleButton = toggleBtn
 
 	local haulBadge = Instance.new("TextLabel")
@@ -815,8 +829,8 @@ local function buildProceduralUI()
 	haulBadge.AnchorPoint = Vector2.new(1, 0)
 	haulBadge.Position = UDim2.new(1, 4, 0, -8)
 	haulBadge.Size = UDim2.new(0, 58, 0, 16)
-	haulBadge.BackgroundColor3 = Color3.fromHex("#2B1C08")
-	haulBadge.Font = Enum.Font.Code
+	haulBadge.BackgroundColor3 = Color3.fromHex("#3D2E18")
+	haulBadge.Font = Enum.Font.GothamBold
 	haulBadge.TextSize = 10
 	haulBadge.TextColor3 = PALETTE.AccentWarning
 	haulBadge.Text = "HAUL 0"
@@ -840,7 +854,7 @@ local function buildProceduralUI()
 	backdrop.Parent = gui
 	backdropFrame = backdrop
 
-	-- Main Ambient Dark MMORPG modal window (PC + Mobile responsive).
+	-- Main Clean HxH Card Binder modal window (PC + Mobile responsive).
 	local window = Instance.new("Frame")
 	window.Name = "InventoryWindow"
 	window.Visible = false
@@ -848,10 +862,10 @@ local function buildProceduralUI()
 	window.Position = UDim2.fromScale(0.5, 0.52)
 	window.Size = UDim2.fromScale(0.88, 0.82)
 	window.BackgroundColor3 = PALETTE.SurfacePrimary
-	window.BackgroundTransparency = 0.05
+	window.BackgroundTransparency = 0.03
 	window.Parent = gui
-	addCorner(window, 12)
-	addStroke(window, PALETTE.BorderSubtle, 1.2, 0.2)
+	addCorner(window, 10)
+	addStroke(window, PALETTE.AccentGold, 1.4, 0.25)
 	mainWindow = window
 
 	local sizeConstraint = Instance.new("UISizeConstraint")
@@ -864,22 +878,22 @@ local function buildProceduralUI()
 	scale.Parent = window
 	windowScale = scale
 
-	-- Top header bar.
+	-- Top Binder header bar.
 	local header = Instance.new("Frame")
 	header.Name = "Header"
-	header.BackgroundColor3 = PALETTE.SurfaceSecondary
-	header.BackgroundTransparency = 0.15
+	header.BackgroundColor3 = Color3.fromHex("#2C2925")
+	header.BackgroundTransparency = 0.08
 	header.Size = UDim2.new(1, 0, 0, 48)
 	header.BorderSizePixel = 0
 	header.Parent = window
-	addCorner(header, 12)
+	addCorner(header, 10)
 
 	local headerAccentLine = Instance.new("Frame")
 	headerAccentLine.BorderSizePixel = 0
-	headerAccentLine.BackgroundColor3 = PALETTE.AccentCyan
-	headerAccentLine.BackgroundTransparency = 0.55
-	headerAccentLine.Position = UDim2.new(0, 14, 1, -1)
-	headerAccentLine.Size = UDim2.new(1, -28, 0, 1)
+	headerAccentLine.BackgroundColor3 = PALETTE.AccentGold
+	headerAccentLine.BackgroundTransparency = 0.35
+	headerAccentLine.Position = UDim2.new(0, 14, 1, -2)
+	headerAccentLine.Size = UDim2.new(1, -28, 0, 2)
 	headerAccentLine.Parent = header
 
 	local titleLabel = Instance.new("TextLabel")
@@ -889,19 +903,19 @@ local function buildProceduralUI()
 	titleLabel.Font = Enum.Font.GothamBold
 	titleLabel.TextSize = 15
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-	titleLabel.TextColor3 = PALETTE.TextPrimary
-	titleLabel.Text = "AETHER // TACTICAL INVENTORY"
+	titleLabel.TextColor3 = PALETTE.AccentCream
+	titleLabel.Text = "HUNTER BINDER & PACK"
 	titleLabel.Parent = header
 
 	local subtitleLabel = Instance.new("TextLabel")
 	subtitleLabel.BackgroundTransparency = 1
 	subtitleLabel.Position = UDim2.new(0, 18, 0, 26)
 	subtitleLabel.Size = UDim2.new(0.55, 0, 0, 14)
-	subtitleLabel.Font = Enum.Font.Code
+	subtitleLabel.Font = Enum.Font.GothamMedium
 	subtitleLabel.TextSize = 11
 	subtitleLabel.TextXAlignment = Enum.TextXAlignment.Left
-	subtitleLabel.TextColor3 = PALETTE.TextMuted
-	subtitleLabel.Text = "LOADOUT  •  CITADEL INVENTORY  •  HAUL"
+	subtitleLabel.TextColor3 = PALETTE.TextSecondary
+	subtitleLabel.Text = "HUNTER GEAR  •  SKILL CARDS  •  LOOT TRIP HAUL"
 	subtitleLabel.Parent = header
 
 	local headerCreds = Instance.new("TextLabel")
@@ -909,7 +923,7 @@ local function buildProceduralUI()
 	headerCreds.AnchorPoint = Vector2.new(1, 0.5)
 	headerCreds.Position = UDim2.new(1, -56, 0.5, 0)
 	headerCreds.Size = UDim2.new(0, 180, 0, 26)
-	headerCreds.Font = Enum.Font.Code
+	headerCreds.Font = Enum.Font.GothamBold
 	headerCreds.TextSize = 14
 	headerCreds.TextXAlignment = Enum.TextXAlignment.Right
 	headerCreds.TextColor3 = PALETTE.AccentGold
@@ -972,8 +986,8 @@ local function buildProceduralUI()
 	loadoutHeader.Font = Enum.Font.GothamBold
 	loadoutHeader.TextSize = 12
 	loadoutHeader.TextXAlignment = Enum.TextXAlignment.Left
-	loadoutHeader.TextColor3 = PALETTE.TextSecondary
-	loadoutHeader.Text = "ACTIVE LOADOUT"
+	loadoutHeader.TextColor3 = PALETTE.AccentCream
+	loadoutHeader.Text = "HUNTER GEAR (RIG)"
 	loadoutHeader.Parent = loadoutCol
 
 	local orderCounter = 2
@@ -987,11 +1001,11 @@ local function buildProceduralUI()
 	orderCounter += 1
 	ctSectionLabel.BackgroundTransparency = 1
 	ctSectionLabel.Size = UDim2.new(1, 0, 0, 18)
-	ctSectionLabel.Font = Enum.Font.Code
+	ctSectionLabel.Font = Enum.Font.GothamBold
 	ctSectionLabel.TextSize = 11
 	ctSectionLabel.TextXAlignment = Enum.TextXAlignment.Left
-	ctSectionLabel.TextColor3 = PALETTE.TextMuted
-	ctSectionLabel.Text = `INSTALLED CT ({Config.CTSlots} SLOTS)`
+	ctSectionLabel.TextColor3 = PALETTE.AccentGold
+	ctSectionLabel.Text = `ACTIVE SKILL CARDS ({Config.CTSlots})`
 	ctSectionLabel.Parent = loadoutCol
 
 	for slotIndex = 1, Config.CTSlots do
@@ -1004,11 +1018,11 @@ local function buildProceduralUI()
 	orderCounter += 1
 	shardSectionLabel.BackgroundTransparency = 1
 	shardSectionLabel.Size = UDim2.new(1, 0, 0, 18)
-	shardSectionLabel.Font = Enum.Font.Code
+	shardSectionLabel.Font = Enum.Font.GothamBold
 	shardSectionLabel.TextSize = 11
 	shardSectionLabel.TextXAlignment = Enum.TextXAlignment.Left
-	shardSectionLabel.TextColor3 = PALETTE.TextMuted
-	shardSectionLabel.Text = "ASTRAL SHARD"
+	shardSectionLabel.TextColor3 = PALETTE.AccentSilver
+	shardSectionLabel.Text = "RELIC SHARD"
 	shardSectionLabel.Parent = loadoutCol
 
 	shardSlotWidget = createSlotWidget(loadoutCol, orderCounter)
@@ -1036,14 +1050,14 @@ local function buildProceduralUI()
 	invTabBtn.AutoButtonColor = false
 	invTabBtn.Position = UDim2.new(0, 0, 0, 0)
 	invTabBtn.Size = UDim2.new(0.49, 0, 1, 0)
-	invTabBtn.BackgroundColor3 = PALETTE.SurfaceElevated
+	invTabBtn.BackgroundColor3 = PALETTE.SurfaceCardSelected
 	invTabBtn.Font = Enum.Font.GothamBold
 	invTabBtn.TextSize = 12
-	invTabBtn.TextColor3 = PALETTE.TextPrimary
+	invTabBtn.TextColor3 = PALETTE.AccentCream
 	invTabBtn.Text = "INVENTORY (0)"
 	invTabBtn.Parent = tabRow
 	addCorner(invTabBtn, 6)
-	tabInventoryStroke = addStroke(invTabBtn, PALETTE.AccentCyan, 1, 0.2)
+	tabInventoryStroke = addStroke(invTabBtn, PALETTE.AccentGold, 1.1, 0.2)
 	tabInventoryButton = invTabBtn
 
 	local haulTabBtn = Instance.new("TextButton")
@@ -1086,21 +1100,21 @@ local function buildProceduralUI()
 	banner.Visible = false
 	banner.Position = UDim2.new(0, 10, 0, 50)
 	banner.Size = UDim2.new(1, -20, 0, 28)
-	banner.BackgroundColor3 = Color3.fromHex("#23180A")
+	banner.BackgroundColor3 = Color3.fromHex("#3B2E1D")
 	banner.Parent = centerCol
 	addCorner(banner, 6)
-	addStroke(banner, PALETTE.AccentWarning, 1, 0.4)
+	addStroke(banner, PALETTE.AccentWarning, 1, 0.35)
 	haulContextBanner = banner
 
 	local bannerText = Instance.new("TextLabel")
 	bannerText.BackgroundTransparency = 1
 	bannerText.Position = UDim2.new(0, 10, 0, 0)
 	bannerText.Size = UDim2.new(1, -20, 1, 0)
-	bannerText.Font = Enum.Font.Code
+	bannerText.Font = Enum.Font.GothamSemibold
 	bannerText.TextSize = 11
 	bannerText.TextXAlignment = Enum.TextXAlignment.Left
 	bannerText.TextColor3 = PALETTE.AccentWarning
-	bannerText.Text = "LOOT TRIP HAUL: Drops into a Loot Crate on death. Return or use Extract Beacon."
+	bannerText.Text = "LOOT TRIP HAUL: Drops into a Loot Crate on death. Return to Citadel or call Extract Beacon."
 	bannerText.TextTruncate = Enum.TextTruncate.AtEnd
 	bannerText.Parent = banner
 
@@ -1119,7 +1133,7 @@ local function buildProceduralUI()
 	itemScrollFrame = gridContainer
 
 	local gridLayout = Instance.new("UIGridLayout")
-	gridLayout.CellSize = UDim2.new(0.485, 0, 0, 74)
+	gridLayout.CellSize = UDim2.new(0.485, 0, 0, 76)
 	gridLayout.CellPadding = UDim2.new(0.03, 0, 0, 8)
 	gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	gridLayout.Parent = gridContainer
@@ -1199,7 +1213,7 @@ local function buildProceduralUI()
 	dLoc.BackgroundTransparency = 1
 	dLoc.Position = UDim2.new(0, 14, 0, 62)
 	dLoc.Size = UDim2.new(1, -28, 0, 16)
-	dLoc.Font = Enum.Font.Code
+	dLoc.Font = Enum.Font.GothamSemibold
 	dLoc.TextSize = 11
 	dLoc.TextXAlignment = Enum.TextXAlignment.Left
 	dLoc.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1226,7 +1240,7 @@ local function buildProceduralUI()
 	dIntLabel.BackgroundTransparency = 1
 	dIntLabel.Position = UDim2.new(0, 14, 0, 156)
 	dIntLabel.Size = UDim2.new(1, -28, 0, 16)
-	dIntLabel.Font = Enum.Font.Code
+	dIntLabel.Font = Enum.Font.GothamSemibold
 	dIntLabel.TextSize = 11
 	dIntLabel.TextXAlignment = Enum.TextXAlignment.Left
 	dIntLabel.TextColor3 = PALETTE.TextSecondary
@@ -1254,7 +1268,7 @@ local function buildProceduralUI()
 	dStats.BackgroundTransparency = 1
 	dStats.Position = UDim2.new(0, 14, 0, 194)
 	dStats.Size = UDim2.new(1, -28, 0, 72)
-	dStats.Font = Enum.Font.Code
+	dStats.Font = Enum.Font.GothamMedium
 	dStats.TextSize = 12
 	dStats.TextWrapped = true
 	dStats.TextXAlignment = Enum.TextXAlignment.Left
@@ -1268,7 +1282,7 @@ local function buildProceduralUI()
 	dFlags.BackgroundTransparency = 1
 	dFlags.Position = UDim2.new(0, 14, 0, 270)
 	dFlags.Size = UDim2.new(1, -28, 0, 18)
-	dFlags.Font = Enum.Font.Code
+	dFlags.Font = Enum.Font.GothamMedium
 	dFlags.TextSize = 11
 	dFlags.TextXAlignment = Enum.TextXAlignment.Left
 	dFlags.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1283,14 +1297,14 @@ local function buildProceduralUI()
 	equipBtn.AnchorPoint = Vector2.new(0.5, 1)
 	equipBtn.Position = UDim2.new(0.5, 0, 1, -14)
 	equipBtn.Size = UDim2.new(1, -28, 0, 40)
-	equipBtn.BackgroundColor3 = Color3.fromHex("#0D2636")
+	equipBtn.BackgroundColor3 = Color3.fromHex("#3D3422")
 	equipBtn.Font = Enum.Font.GothamBold
 	equipBtn.TextSize = 13
-	equipBtn.TextColor3 = PALETTE.AccentCyan
-	equipBtn.Text = "EQUIP RIG"
+	equipBtn.TextColor3 = PALETTE.AccentCream
+	equipBtn.Text = "EQUIP HUNTER RIG"
 	equipBtn.Parent = detailCol
 	addCorner(equipBtn, 7)
-	equipActionStroke = addStroke(equipBtn, PALETTE.AccentCyan, 1.2, 0.15)
+	equipActionStroke = addStroke(equipBtn, PALETTE.AccentGold, 1.3, 0.15)
 	equipActionButton = equipBtn
 
 	equipBtn.Activated:Connect(function()
@@ -1322,10 +1336,10 @@ local function buildProceduralUI()
 	podFrame.AnchorPoint = Vector2.new(0.5, 1)
 	podFrame.Position = UDim2.new(0.5, 0, 1, -14)
 	podFrame.Size = UDim2.new(1, -28, 0, 58)
-	podFrame.BackgroundColor3 = Color3.fromHex("#121726")
+	podFrame.BackgroundColor3 = Color3.fromHex("#363129")
 	podFrame.Parent = detailCol
 	addCorner(podFrame, 7)
-	addStroke(podFrame, PALETTE.BorderSubtle, 1, 0.2)
+	addStroke(podFrame, PALETTE.AccentGold, 1, 0.35)
 	podNoticeFrame = podFrame
 
 	local podText = Instance.new("TextLabel")
@@ -1337,7 +1351,7 @@ local function buildProceduralUI()
 	podText.TextWrapped = true
 	podText.TextXAlignment = Enum.TextXAlignment.Left
 	podText.TextYAlignment = Enum.TextYAlignment.Center
-	podText.TextColor3 = PALETTE.AccentCyan
+	podText.TextColor3 = PALETTE.AccentCream
 	podText.Text = "INSTALL POD ONLY"
 	podText.Parent = podFrame
 	podNoticeLabel = podText
@@ -1404,7 +1418,7 @@ function InventoryUIController:Close()
 	cancelActiveTweens()
 
 	if hudToggleButton ~= nil then
-		hudToggleButton.Text = "INVENTORY [TAB]"
+		hudToggleButton.Text = "BINDER [TAB]"
 	end
 
 	local tweenInfo = TweenInfo.new(Config.UI.TweenCloseSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.In)

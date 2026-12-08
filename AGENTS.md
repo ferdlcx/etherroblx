@@ -1,6 +1,6 @@
 # AGENTS.md — PROJECT: AETHER-CT
 
-Game Roblox ambient dark MMORPG (Sci-Fi + Mythos). Dikembangkan dengan Rojo + Git.
+Game Roblox **Natural Adventure World MMORPG ala Hunter x Hunter (Greed Island)** — dunia petualang alami (kota petualang biasa, padang rumput/hutan, ngarai batu, Skill Card / Binder, monster alam & bandit), tanpa elemen cyberpunk/kabel sci-fi/robot/drone/neon gelap futuristik. Dikembangkan dengan Rojo + Git.
 
 ## Baca di awal setiap sesi (HANYA 3 file ini)
 1. `STATUS.md` (fase, task aktif, keputusan terbuka, bug)

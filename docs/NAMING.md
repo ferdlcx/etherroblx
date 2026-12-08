@@ -1,7 +1,10 @@
 # NAMING.md — Naming Bible v1.1 (ringkas)
 
+## Arah Tema & Flavour (Natural Adventure World — HxH / Greed Island)
+Dunia adalah **Natural Adventure World ala Hunter x Hunter (Greed Island)**: kota petualang biasa, padang rumput/hutan, ngarai batu, kartu skill & binder rapi, serta monster alam & bandit. **Dilarang** memakai visual/flavour cyberpunk, kabel sci-fi, robot/drone, atau neon gelap futuristik. Seluruh **ID kontrak kode** (`Rig`, `CT`, `Shard`, `Creds`, `Haul`, `InstallPod`, `Extract Beacon`, `Loot Crate`, rarity `CYBER`/`OVERCLOCK`, ID `ct_flame_01`, dst.) **tetap dikunci** agar backend kompatibel penuh.
+
 ## Pilar Item
-`Rig` (Tactical Equipment), `CT` (Data-Cartridge, harus di-Install), `Shard` (Astral Fragment di punggung).
+`Rig` (Hunter Gear / Perlengkapan Petualang; slot kode tetap `Visor`, `Mask`, `Cuff`, `Pauldron`), `CT` (Skill Card ala Greed Island, harus di-Install di `Install Pod`), `Shard` (Relic Aura melayang di punggung).
 
 ## Mata uang, material, status
 Creds (dari mob/quest, tidak bisa Robux), Aether (trade antar pemain, v0.0.02), Nano-Kit, Core-Lock, Integrity, Corrupted, Shatter, **Haul** (loot trip ini), **Extract Beacon** (batu, 5-15 detik), **Loot Crate**, **Install Pod**, Install/Uninstall, Insured, Locked, MISSION_BOUND, Rogue (v0.0.02), Vault (cadangan, v0.0.02+).

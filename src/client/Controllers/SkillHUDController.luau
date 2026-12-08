@@ -1,5 +1,5 @@
 --!strict
--- Procedural Ambient Dark MMORPG Skill Action Bar (PC + Mobile touch buttons), smooth cooldown sweep, active status badges, and Duststorm blind screen overlay.
+-- Procedural Clean HxH Adventure / Greed Island Skill Card Deck HUD (PC + Mobile touch cards), smooth cooldown sweep, active status badges, and Duststorm blind screen overlay.
 
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -91,19 +91,22 @@ local TOUCH_DEADZONE_PX = 10
 local CANCEL_HIT_PADDING = 14
 
 local PALETTE = {
-	SurfacePrimary = Color3.fromHex("#090C13"),
-	SurfaceSlot = Color3.fromHex("#0F1420"),
-	SurfaceSlotEmpty = Color3.fromHex("#0B0E17"),
-	SurfaceElevated = Color3.fromHex("#182133"),
-	SurfaceBadge = Color3.fromHex("#141B29"),
-	BorderDim = Color3.fromHex("#232C3F"),
-	BorderSubtle = Color3.fromHex("#33415C"),
-	TextPrimary = Color3.fromHex("#EAEEF7"),
-	TextSecondary = Color3.fromHex("#9AA6BF"),
-	TextMuted = Color3.fromHex("#56627A"),
-	AccentCyan = Color3.fromHex("#00D4FF"),
-	AccentDanger = Color3.fromHex("#FF1E42"),
-	AccentWarning = Color3.fromHex("#FFB020"),
+	SurfacePrimary = Color3.fromHex("#252830"),
+	SurfaceSlot = Color3.fromHex("#353946"),
+	SurfaceSlotEmpty = Color3.fromHex("#282B34"),
+	SurfaceElevated = Color3.fromHex("#424757"),
+	SurfaceBadge = Color3.fromHex("#262932"),
+	SurfaceNamePlate = Color3.fromHex("#2C2A26"),
+	BorderDim = Color3.fromHex("#52586A"),
+	BorderSubtle = Color3.fromHex("#7A8296"),
+	TextPrimary = Color3.fromHex("#F6EFE2"),
+	TextSecondary = Color3.fromHex("#C8C2B4"),
+	TextMuted = Color3.fromHex("#8E8A80"),
+	AccentGold = Color3.fromHex("#E5C158"),
+	AccentCream = Color3.fromHex("#F5ECD7"),
+	AccentSilver = Color3.fromHex("#CBD2E1"),
+	AccentDanger = Color3.fromHex("#D94B5A"),
+	AccentWarning = Color3.fromHex("#E69F3B"),
 	DuststormSand = Color3.fromHex("#8B6D43"),
 	DuststormDeep = Color3.fromHex("#2B1F12"),
 }
@@ -316,10 +319,10 @@ local function refreshAimingSlotVisuals()
 		local card = slotCards[slotIndex]
 		if card ~= nil then
 			if currentAimingSlot == slotIndex then
-				card.OuterStroke.Color = if currentAimCancelling then PALETTE.AccentDanger else PALETTE.AccentCyan
+				card.OuterStroke.Color = if currentAimCancelling then PALETTE.AccentDanger else PALETTE.AccentGold
 				card.OuterStroke.Thickness = 2.4
 				card.OuterStroke.Transparency = 0.02
-				card.Scale.Scale = 1.05
+				card.Scale.Scale = 1.06
 			else
 				card.OuterStroke.Color = if card.IsCorrupted
 					then PALETTE.AccentDanger
@@ -369,13 +372,13 @@ local function updateTouchDragVisualsAndAim(drag: ActiveTouchDrag)
 
 	if touchDragKnobFrame ~= nil then
 		touchDragKnobFrame.Position = UDim2.new(0.5, math.round(clampedDelta.X), 0.5, math.round(clampedDelta.Y))
-		touchDragKnobFrame.BackgroundColor3 = if overCancel then PALETTE.AccentDanger else PALETTE.AccentCyan
+		touchDragKnobFrame.BackgroundColor3 = if overCancel then PALETTE.AccentDanger else PALETTE.AccentGold
 	end
 	if touchDragPadStroke ~= nil then
-		touchDragPadStroke.Color = if overCancel then PALETTE.AccentDanger else PALETTE.AccentCyan
+		touchDragPadStroke.Color = if overCancel then PALETTE.AccentDanger else PALETTE.AccentGold
 	end
 	if touchCancelButton ~= nil and touchCancelStroke ~= nil and touchCancelLabel ~= nil then
-		touchCancelButton.BackgroundColor3 = if overCancel then Color3.fromHex("#4D0D1C") else Color3.fromHex("#1A0D13")
+		touchCancelButton.BackgroundColor3 = if overCancel then Color3.fromHex("#4D1822") else Color3.fromHex("#2B1C20")
 		touchCancelButton.BackgroundTransparency = if overCancel then 0.04 else 0.16
 		touchCancelStroke.Color = PALETTE.AccentDanger
 		touchCancelStroke.Thickness = if overCancel then 2.2 else 1.3
@@ -475,9 +478,9 @@ local function renderSlotCardFromSnapshot(slotIndex: number)
 		card.ElementGlyphLabel.Text = "--"
 		card.ElementGlyphLabel.TextColor3 = PALETTE.TextMuted
 
-		card.ElementTagLabel.Text = "EMPTY SLOT"
+		card.ElementTagLabel.Text = "EMPTY CARD"
 		card.ElementTagLabel.TextColor3 = PALETTE.TextMuted
-		card.SkillNameLabel.Text = "Install at Pod"
+		card.SkillNameLabel.Text = "Bind at Pod"
 		card.SkillNameLabel.TextColor3 = PALETTE.TextMuted
 		card.DeliveryBadgeLabel.Text = ""
 		card.StateNoticeLabel.Visible = false
@@ -512,11 +515,11 @@ local function renderSlotCardFromSnapshot(slotIndex: number)
 	card.ElementTagLabel.TextColor3 = elementVisual.Color
 
 	card.SkillNameLabel.Text = ItemCatalog.GetShortDisplayName(item.Id)
-	card.SkillNameLabel.TextColor3 = if isCorrupted then PALETTE.AccentDanger else PALETTE.TextPrimary
+	card.SkillNameLabel.TextColor3 = if isCorrupted then PALETTE.AccentDanger else PALETTE.AccentCream
 
-	local deliveryText = if catalogEntry ~= nil and catalogEntry.Delivery ~= nil then catalogEntry.Delivery else "CT"
+	local deliveryText = if catalogEntry ~= nil and catalogEntry.Delivery ~= nil then catalogEntry.Delivery else "CARD"
 	card.DeliveryBadgeLabel.Text = deliveryText
-	card.DeliveryBadgeLabel.TextColor3 = PALETTE.TextSecondary
+	card.DeliveryBadgeLabel.TextColor3 = PALETTE.AccentSilver
 
 	if isCorrupted then
 		card.StateNoticeLabel.Text = "CORRUPTED"
@@ -526,7 +529,7 @@ local function renderSlotCardFromSnapshot(slotIndex: number)
 		card.StateNoticeLabel.Visible = false
 	end
 
-	card.KeybindLabel.TextColor3 = PALETTE.TextPrimary
+	card.KeybindLabel.TextColor3 = PALETTE.AccentGold
 	syncSlotCooldownFromAttribute(slotIndex)
 end
 
@@ -607,7 +610,7 @@ local function createOrRefreshStatusPill(statusName: string, duration: number)
 	timeLabel.AnchorPoint = Vector2.new(1, 0)
 	timeLabel.Position = UDim2.new(1, -8, 0, 3)
 	timeLabel.Size = UDim2.new(0, 36, 0, 16)
-	timeLabel.Font = Enum.Font.Code
+	timeLabel.Font = Enum.Font.GothamSemibold
 	timeLabel.TextSize = 11
 	timeLabel.TextXAlignment = Enum.TextXAlignment.Right
 	timeLabel.TextColor3 = PALETTE.TextPrimary
@@ -874,7 +877,7 @@ end
 
 local function createSlotCard(parent: Instance, slotIndex: number, isTouchMode: boolean): SlotCard
 	local slotWidth = if isTouchMode then 92 else 86
-	local slotHeight = if isTouchMode then 92 else 84
+	local slotHeight = if isTouchMode then 116 else 108
 
 	local button = Instance.new("TextButton")
 	button.Name = `CTSlot_{slotIndex}`
@@ -882,123 +885,148 @@ local function createSlotCard(parent: Instance, slotIndex: number, isTouchMode: 
 	button.AutoButtonColor = false
 	button.Text = ""
 	button.BackgroundColor3 = PALETTE.SurfaceSlotEmpty
-	button.BackgroundTransparency = 0.08
+	button.BackgroundTransparency = 0.03
 	button.Size = UDim2.new(0, slotWidth, 0, slotHeight)
 	button.Active = true
 	button.Parent = parent
-	addCorner(button, 9)
+	addCorner(button, 7)
 
 	local scale = Instance.new("UIScale")
 	scale.Scale = 1
 	scale.Parent = button
 
-	local outerStroke = addStroke(button, PALETTE.BorderDim, 1.5, 0.45)
+	local outerStroke = addStroke(button, PALETTE.BorderDim, 1.5, 0.35)
+
+	-- Printed Greed Island inner card border.
+	local innerCardFrame = Instance.new("Frame")
+	innerCardFrame.Name = "InnerCardFrame"
+	innerCardFrame.BackgroundTransparency = 1
+	innerCardFrame.Position = UDim2.new(0, 4, 0, 4)
+	innerCardFrame.Size = UDim2.new(1, -8, 1, -8)
+	innerCardFrame.ZIndex = 2
+	innerCardFrame.Parent = button
+	addCorner(innerCardFrame, 5)
+	addStroke(innerCardFrame, PALETTE.AccentSilver, 1, 0.62)
 
 	local topRarityBar = Instance.new("Frame")
 	topRarityBar.Name = "TopRarityBar"
 	topRarityBar.BorderSizePixel = 0
 	topRarityBar.BackgroundColor3 = PALETTE.BorderDim
-	topRarityBar.Position = UDim2.new(0, 8, 0, 0)
+	topRarityBar.Position = UDim2.new(0, 8, 0, 4)
 	topRarityBar.Size = UDim2.new(1, -16, 0, 3)
-	topRarityBar.ZIndex = 2
+	topRarityBar.ZIndex = 3
 	topRarityBar.Parent = button
 	addCorner(topRarityBar, 2)
 
-	-- Keybind badge (top-left: 1 / 2 / 3).
+	-- Card number stamp badge (top-left: 1 / 2 / 3).
 	local keybindBadge = Instance.new("Frame")
 	keybindBadge.Name = "KeybindBadge"
-	keybindBadge.BackgroundColor3 = PALETTE.SurfaceBadge
-	keybindBadge.BackgroundTransparency = 0.1
-	keybindBadge.Position = UDim2.new(0, 6, 0, 7)
-	keybindBadge.Size = UDim2.new(0, 20, 0, 18)
+	keybindBadge.BackgroundColor3 = PALETTE.SurfaceNamePlate
+	keybindBadge.BackgroundTransparency = 0.06
+	keybindBadge.Position = UDim2.new(0, 7, 0, 9)
+	keybindBadge.Size = UDim2.new(0, 20, 0, 16)
 	keybindBadge.ZIndex = 3
 	keybindBadge.Parent = button
-	addCorner(keybindBadge, 5)
-	addStroke(keybindBadge, PALETTE.BorderSubtle, 1, 0.35)
+	addCorner(keybindBadge, 4)
+	addStroke(keybindBadge, PALETTE.AccentGold, 1, 0.45)
 
 	local keybindLabel = Instance.new("TextLabel")
 	keybindLabel.BackgroundTransparency = 1
 	keybindLabel.Size = UDim2.new(1, 0, 1, 0)
-	keybindLabel.Font = Enum.Font.Code
-	keybindLabel.TextSize = 11
+	keybindLabel.Font = Enum.Font.GothamBold
+	keybindLabel.TextSize = 10
 	keybindLabel.TextColor3 = PALETTE.TextMuted
 	keybindLabel.Text = tostring(slotIndex)
 	keybindLabel.ZIndex = 4
 	keybindLabel.Parent = keybindBadge
 
-	-- Delivery tag (top-right: PROJ / AOE).
+	-- Card class / delivery tag (top-right: PROJ / AOE).
 	local deliveryLabel = Instance.new("TextLabel")
 	deliveryLabel.Name = "DeliveryTag"
 	deliveryLabel.BackgroundTransparency = 1
 	deliveryLabel.AnchorPoint = Vector2.new(1, 0)
-	deliveryLabel.Position = UDim2.new(1, -7, 0, 8)
+	deliveryLabel.Position = UDim2.new(1, -8, 0, 10)
 	deliveryLabel.Size = UDim2.new(0, 42, 0, 14)
-	deliveryLabel.Font = Enum.Font.Code
+	deliveryLabel.Font = Enum.Font.GothamSemibold
 	deliveryLabel.TextSize = 9
 	deliveryLabel.TextXAlignment = Enum.TextXAlignment.Right
-	deliveryLabel.TextColor3 = PALETTE.TextSecondary
+	deliveryLabel.TextColor3 = PALETTE.AccentSilver
 	deliveryLabel.Text = ""
 	deliveryLabel.ZIndex = 3
 	deliveryLabel.Parent = button
 
-	-- Center procedural elemental emblem.
+	-- Center Card Art Box (framed elemental illustration window).
 	local emblemFrame = Instance.new("Frame")
 	emblemFrame.Name = "ElementEmblem"
 	emblemFrame.AnchorPoint = Vector2.new(0.5, 0)
-	emblemFrame.Position = UDim2.new(0.5, 0, 0, 21)
-	emblemFrame.Size = UDim2.new(0, 34, 0, 24)
+	emblemFrame.Position = UDim2.new(0.5, 0, 0, 28)
+	emblemFrame.Size = UDim2.new(1, -16, 0, 38)
 	emblemFrame.BackgroundColor3 = PALETTE.SurfaceBadge
-	emblemFrame.BackgroundTransparency = 0.12
+	emblemFrame.BackgroundTransparency = 0.06
 	emblemFrame.ZIndex = 2
 	emblemFrame.Parent = button
-	addCorner(emblemFrame, 6)
+	addCorner(emblemFrame, 4)
 	local emblemStroke = addStroke(emblemFrame, PALETTE.BorderDim, 1.1, 0.25)
 
 	local glyphLabel = Instance.new("TextLabel")
 	glyphLabel.BackgroundTransparency = 1
-	glyphLabel.Size = UDim2.new(1, 0, 1, 0)
+	glyphLabel.Position = UDim2.new(0, 0, 0, 2)
+	glyphLabel.Size = UDim2.new(1, 0, 0, 20)
 	glyphLabel.Font = Enum.Font.GothamBlack
-	glyphLabel.TextSize = 11
+	glyphLabel.TextSize = 13
 	glyphLabel.TextColor3 = PALETTE.TextMuted
 	glyphLabel.Text = "--"
 	glyphLabel.ZIndex = 3
 	glyphLabel.Parent = emblemFrame
 
-	-- Element label (PYRO / TERRA / AERO).
+	-- Element subtitle inside bottom of art window (PYRO / TERRA / AERO).
 	local elementTagLabel = Instance.new("TextLabel")
 	elementTagLabel.Name = "ElementLabel"
 	elementTagLabel.BackgroundTransparency = 1
-	elementTagLabel.Position = UDim2.new(0, 4, 0, 48)
+	elementTagLabel.Position = UDim2.new(0, 4, 1, -15)
 	elementTagLabel.Size = UDim2.new(1, -8, 0, 13)
-	elementTagLabel.Font = Enum.Font.Code
-	elementTagLabel.TextSize = 10
+	elementTagLabel.Font = Enum.Font.GothamBold
+	elementTagLabel.TextSize = 9
 	elementTagLabel.TextColor3 = PALETTE.TextMuted
-	elementTagLabel.Text = "EMPTY SLOT"
+	elementTagLabel.Text = "EMPTY CARD"
 	elementTagLabel.ZIndex = 3
-	elementTagLabel.Parent = button
+	elementTagLabel.Parent = emblemFrame
 
-	-- Short CT Skill Name (Flame / Stone Wall / Gale Dash).
+	-- Bottom Card Name Plate (Flame / Stone Wall / Gale Dash).
+	local namePlate = Instance.new("Frame")
+	namePlate.Name = "CardNamePlate"
+	namePlate.AnchorPoint = Vector2.new(0.5, 1)
+	namePlate.Position = UDim2.new(0.5, 0, 1, -7)
+	namePlate.Size = UDim2.new(1, -14, 0, 24)
+	namePlate.BackgroundColor3 = PALETTE.SurfaceNamePlate
+	namePlate.BackgroundTransparency = 0.1
+	namePlate.BorderSizePixel = 0
+	namePlate.ZIndex = 2
+	namePlate.Parent = button
+	addCorner(namePlate, 4)
+	addStroke(namePlate, PALETTE.BorderDim, 1, 0.5)
+
 	local skillNameLabel = Instance.new("TextLabel")
 	skillNameLabel.Name = "SkillNameLabel"
 	skillNameLabel.BackgroundTransparency = 1
-	skillNameLabel.Position = UDim2.new(0, 5, 1, -21)
-	skillNameLabel.Size = UDim2.new(1, -10, 0, 16)
+	skillNameLabel.Position = UDim2.new(0, 4, 0, 0)
+	skillNameLabel.Size = UDim2.new(1, -8, 1, 0)
 	skillNameLabel.Font = Enum.Font.GothamBold
 	skillNameLabel.TextSize = 11
 	skillNameLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	skillNameLabel.TextColor3 = PALETTE.TextMuted
-	skillNameLabel.Text = "Install at Pod"
+	skillNameLabel.Text = "Bind at Pod"
 	skillNameLabel.ZIndex = 3
-	skillNameLabel.Parent = button
+	skillNameLabel.Parent = namePlate
 
 	local stateNoticeLabel = Instance.new("TextLabel")
 	stateNoticeLabel.Name = "StateNotice"
-	stateNoticeLabel.BackgroundColor3 = Color3.fromHex("#280910")
-	stateNoticeLabel.BackgroundTransparency = 0.1
+	stateNoticeLabel.BackgroundColor3 = Color3.fromHex("#36151B")
+	stateNoticeLabel.BackgroundTransparency = 0.06
 	stateNoticeLabel.AnchorPoint = Vector2.new(0.5, 0.5)
 	stateNoticeLabel.Position = UDim2.new(0.5, 0, 0.5, 0)
-	stateNoticeLabel.Size = UDim2.new(1, -8, 0, 18)
-	stateNoticeLabel.Font = Enum.Font.Code
+	stateNoticeLabel.Size = UDim2.new(1, -10, 0, 18)
+	stateNoticeLabel.Font = Enum.Font.GothamBold
 	stateNoticeLabel.TextSize = 9
 	stateNoticeLabel.TextColor3 = PALETTE.AccentDanger
 	stateNoticeLabel.Text = "CORRUPTED"
@@ -1010,14 +1038,14 @@ local function createSlotCard(parent: Instance, slotIndex: number, isTouchMode: 
 	-- Cooldown sweep veil + numeric countdown overlay.
 	local cooldownVeil = Instance.new("Frame")
 	cooldownVeil.Name = "CooldownVeil"
-	cooldownVeil.BackgroundColor3 = Color3.fromHex("#04060B")
-	cooldownVeil.BackgroundTransparency = 0.42
+	cooldownVeil.BackgroundColor3 = Color3.fromHex("#181A20")
+	cooldownVeil.BackgroundTransparency = 0.36
 	cooldownVeil.Size = UDim2.new(1, 0, 1, 0)
 	cooldownVeil.ClipsDescendants = true
 	cooldownVeil.Visible = false
 	cooldownVeil.ZIndex = 7
 	cooldownVeil.Parent = button
-	addCorner(cooldownVeil, 9)
+	addCorner(cooldownVeil, 7)
 
 	local cooldownSweepFill = Instance.new("Frame")
 	cooldownSweepFill.Name = "SweepFill"
@@ -1025,16 +1053,16 @@ local function createSlotCard(parent: Instance, slotIndex: number, isTouchMode: 
 	cooldownSweepFill.AnchorPoint = Vector2.new(0, 1)
 	cooldownSweepFill.Position = UDim2.new(0, 0, 1, 0)
 	cooldownSweepFill.Size = UDim2.new(1, 0, 1, 0)
-	cooldownSweepFill.BackgroundColor3 = Color3.fromHex("#070A12")
-	cooldownSweepFill.BackgroundTransparency = 0.22
+	cooldownSweepFill.BackgroundColor3 = Color3.fromHex("#1D2028")
+	cooldownSweepFill.BackgroundTransparency = 0.2
 	cooldownSweepFill.ZIndex = 8
 	cooldownSweepFill.Parent = cooldownVeil
 
 	local sweepTopLine = Instance.new("Frame")
 	sweepTopLine.Name = "SweepEdge"
 	sweepTopLine.BorderSizePixel = 0
-	sweepTopLine.BackgroundColor3 = PALETTE.AccentCyan
-	sweepTopLine.BackgroundTransparency = 0.25
+	sweepTopLine.BackgroundColor3 = PALETTE.AccentGold
+	sweepTopLine.BackgroundTransparency = 0.18
 	sweepTopLine.Size = UDim2.new(1, 0, 0, 2)
 	sweepTopLine.ZIndex = 9
 	sweepTopLine.Parent = cooldownSweepFill
@@ -1045,10 +1073,10 @@ local function createSlotCard(parent: Instance, slotIndex: number, isTouchMode: 
 	cooldownTimeLabel.AnchorPoint = Vector2.new(0.5, 0.5)
 	cooldownTimeLabel.Position = UDim2.new(0.5, 0, 0.5, 0)
 	cooldownTimeLabel.Size = UDim2.new(1, -8, 0, 26)
-	cooldownTimeLabel.Font = Enum.Font.Code
+	cooldownTimeLabel.Font = Enum.Font.GothamBold
 	cooldownTimeLabel.TextSize = 18
-	cooldownTimeLabel.TextColor3 = PALETTE.TextPrimary
-	cooldownTimeLabel.TextStrokeTransparency = 0.4
+	cooldownTimeLabel.TextColor3 = PALETTE.AccentCream
+	cooldownTimeLabel.TextStrokeTransparency = 0.35
 	cooldownTimeLabel.Text = "0.0"
 	cooldownTimeLabel.ZIndex = 10
 	cooldownTimeLabel.Parent = cooldownVeil
@@ -1056,12 +1084,12 @@ local function createSlotCard(parent: Instance, slotIndex: number, isTouchMode: 
 	local flashOverlay = Instance.new("Frame")
 	flashOverlay.Name = "FlashOverlay"
 	flashOverlay.BorderSizePixel = 0
-	flashOverlay.BackgroundColor3 = PALETTE.AccentCyan
+	flashOverlay.BackgroundColor3 = PALETTE.AccentGold
 	flashOverlay.BackgroundTransparency = 1
 	flashOverlay.Size = UDim2.new(1, 0, 1, 0)
 	flashOverlay.ZIndex = 11
 	flashOverlay.Parent = button
-	addCorner(flashOverlay, 9)
+	addCorner(flashOverlay, 7)
 
 	local card: SlotCard = {
 		SlotIndex = slotIndex,
@@ -1201,7 +1229,7 @@ local function buildProceduralSkillHUD()
 	dustWarn.AnchorPoint = Vector2.new(0.5, 0)
 	dustWarn.Position = UDim2.new(0.5, 0, 0.14, 0)
 	dustWarn.Size = UDim2.new(0, 380, 0, 26)
-	dustWarn.Font = Enum.Font.Code
+	dustWarn.Font = Enum.Font.GothamBold
 	dustWarn.TextSize = 14
 	dustWarn.TextColor3 = Color3.fromHex("#FFE0B2")
 	dustWarn.TextStrokeTransparency = 0.45
@@ -1229,19 +1257,19 @@ local function buildProceduralSkillHUD()
 	reticleRing.BackgroundTransparency = 1
 	reticleRing.Parent = crosshair
 	addCorner(reticleRing, 99)
-	addStroke(reticleRing, PALETTE.TextPrimary, 1.2, 0.45)
+	addStroke(reticleRing, PALETTE.AccentCream, 1.2, 0.4)
 
 	local reticleDot = Instance.new("Frame")
 	reticleDot.BorderSizePixel = 0
 	reticleDot.AnchorPoint = Vector2.new(0.5, 0.5)
 	reticleDot.Position = UDim2.new(0.5, 0, 0.5, 0)
 	reticleDot.Size = UDim2.new(0, 3, 0, 3)
-	reticleDot.BackgroundColor3 = PALETTE.AccentCyan
-	reticleDot.BackgroundTransparency = 0.2
+	reticleDot.BackgroundColor3 = PALETTE.AccentGold
+	reticleDot.BackgroundTransparency = 0.15
 	reticleDot.Parent = crosshair
 	addCorner(reticleDot, 99)
 
-	-- 2. Bottom Skill Action Bar & Active Status HUD ScreenGui.
+	-- 2. Bottom Skill Card Holder & Active Status HUD ScreenGui.
 	local hudGui = Instance.new("ScreenGui")
 	hudGui.Name = "AetherSkillHudGui"
 	hudGui.ResetOnSpawn = false
@@ -1252,8 +1280,8 @@ local function buildProceduralSkillHUD()
 	hudScreenGui = hudGui
 
 	local isTouch = isTouchLayoutPreferred()
-	local barWidth = if isTouch then (Config.CTSlots * 100) + 18 else (Config.CTSlots * 94) + 18
-	local barHeight = if isTouch then 106 else 98
+	local barWidth = if isTouch then (Config.CTSlots * 102) + 20 else (Config.CTSlots * 96) + 20
+	local barHeight = if isTouch then 128 else 120
 	-- Keep clean clearance above the bottom edge (and comfortable reach on Mobile without colliding with left thumbstick).
 	local barBottomOffset = if isTouch then -18 else -14
 
@@ -1263,10 +1291,10 @@ local function buildProceduralSkillHUD()
 	barDock.Position = UDim2.new(0.5, 0, 1, barBottomOffset)
 	barDock.Size = UDim2.new(0, barWidth, 0, barHeight)
 	barDock.BackgroundColor3 = PALETTE.SurfacePrimary
-	barDock.BackgroundTransparency = 0.16
+	barDock.BackgroundTransparency = 0.1
 	barDock.Parent = hudGui
-	addCorner(barDock, 12)
-	addStroke(barDock, PALETTE.BorderDim, 1.2, 0.25)
+	addCorner(barDock, 10)
+	addStroke(barDock, PALETTE.AccentGold, 1.3, 0.35)
 	actionBarContainer = barDock
 
 	local slotsHolder = Instance.new("Frame")
@@ -1296,7 +1324,7 @@ local function buildProceduralSkillHUD()
 	feedbackLabel.AnchorPoint = Vector2.new(0.5, 1)
 	feedbackLabel.Position = UDim2.new(0.5, 0, 0, -6)
 	feedbackLabel.Size = UDim2.new(0, 320, 0, 18)
-	feedbackLabel.Font = Enum.Font.Code
+	feedbackLabel.Font = Enum.Font.GothamSemibold
 	feedbackLabel.TextSize = 11
 	feedbackLabel.TextColor3 = PALETTE.AccentWarning
 	feedbackLabel.TextStrokeTransparency = 0.5
@@ -1334,7 +1362,7 @@ local function buildProceduralSkillHUD()
 	dragPad.ZIndex = 20
 	dragPad.Parent = hudGui
 	addCorner(dragPad, TOUCH_DRAG_RADIUS)
-	touchDragPadStroke = addStroke(dragPad, PALETTE.AccentCyan, 1.6, 0.2)
+	touchDragPadStroke = addStroke(dragPad, PALETTE.AccentGold, 1.6, 0.2)
 	touchDragPadFrame = dragPad
 
 	local dragKnob = Instance.new("Frame")
@@ -1342,13 +1370,13 @@ local function buildProceduralSkillHUD()
 	dragKnob.AnchorPoint = Vector2.new(0.5, 0.5)
 	dragKnob.Position = UDim2.new(0.5, 0, 0.5, 0)
 	dragKnob.Size = UDim2.fromOffset(26, 26)
-	dragKnob.BackgroundColor3 = PALETTE.AccentCyan
-	dragKnob.BackgroundTransparency = 0.22
+	dragKnob.BackgroundColor3 = PALETTE.AccentGold
+	dragKnob.BackgroundTransparency = 0.18
 	dragKnob.Active = false
 	dragKnob.ZIndex = 21
 	dragKnob.Parent = dragPad
 	addCorner(dragKnob, 99)
-	addStroke(dragKnob, PALETTE.TextPrimary, 1.2, 0.25)
+	addStroke(dragKnob, PALETTE.AccentCream, 1.2, 0.25)
 	touchDragKnobFrame = dragKnob
 
 	local cancelZone = Instance.new("Frame")
@@ -1356,7 +1384,7 @@ local function buildProceduralSkillHUD()
 	cancelZone.AnchorPoint = Vector2.new(0.5, 1)
 	cancelZone.Position = UDim2.new(0.5, 0, 1, barBottomOffset - barHeight - 14)
 	cancelZone.Size = UDim2.fromOffset(118, 36)
-	cancelZone.BackgroundColor3 = Color3.fromHex("#1A0D13")
+	cancelZone.BackgroundColor3 = Color3.fromHex("#2B1C20")
 	cancelZone.BackgroundTransparency = 0.16
 	cancelZone.Visible = false
 	cancelZone.Active = false
@@ -1392,16 +1420,16 @@ local function handleCastAttemptFeedback(slotIndex: number, accepted: boolean, r
 
 	if reason == "Empty" then
 		pulseSlotFeedback(card, PALETTE.AccentWarning, true)
-		showFeedbackNotice(`SLOT {slotIndex} EMPTY — INSTALL CT AT CITADEL POD`, PALETTE.AccentWarning)
+		showFeedbackNotice(`CARD SLOT {slotIndex} EMPTY — BIND SKILL CARD AT INSTALL POD`, PALETTE.AccentWarning)
 	elseif reason == "Corrupted" then
 		pulseSlotFeedback(card, PALETTE.AccentDanger, true)
-		showFeedbackNotice(`SLOT {slotIndex} CT CORRUPTED — REPAIR WITH NANO-KIT`, PALETTE.AccentDanger)
+		showFeedbackNotice(`CARD SLOT {slotIndex} CORRUPTED — REPAIR WITH NANO-KIT`, PALETTE.AccentDanger)
 	elseif reason == "Cooldown" then
 		pulseSlotFeedback(card, PALETTE.AccentDanger, true)
 		local rem = math.max(0, card.CooldownEndServerTime - Workspace:GetServerTimeNow())
-		showFeedbackNotice(string.format("SLOT %d RECHARGING (%.1fs)", slotIndex, rem), PALETTE.TextSecondary)
+		showFeedbackNotice(string.format("CARD %d RECHARGING (%.1fs)", slotIndex, rem), PALETTE.TextSecondary)
 	elseif reason == "Cancelled" then
-		showFeedbackNotice("CAST CANCELLED", PALETTE.TextMuted)
+		showFeedbackNotice("SKILL CARD CANCELLED", PALETTE.TextMuted)
 	end
 end
 

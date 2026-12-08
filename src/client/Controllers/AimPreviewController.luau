@@ -1,5 +1,5 @@
 --!strict
--- Pooled MOBA-style Ambient Dark neon hologram aim indicator (Line / Wall / Dash) rendered on the ground without interfering with aim raycasts.
+-- Pooled Clean HxH Natural Adventure ground aim indicator (Line / Wall / Dash) rendered smoothly on terrain without interfering with aim raycasts.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -40,8 +40,10 @@ local HIDDEN_CFRAME = CFrame.new(0, -10000, 0)
 local GROUND_LIFT = 0.12
 local RING_SEGMENT_COUNT = 28
 local CHEVRON_COUNT = 4
-local CANCEL_COLOR = Color3.fromHex("#FF1E42")
-local CANCEL_ACCENT = Color3.fromHex("#FF6B81")
+local CANCEL_COLOR = Color3.fromHex("#D94B5A")
+local CANCEL_ACCENT = Color3.fromHex("#F29AA3")
+local NATURAL_PARCHMENT = Color3.fromHex("#F5ECD7")
+local NATURAL_GOLD = Color3.fromHex("#E5C158")
 
 -- Client telegraph profiles synced with CTDatabase MVP stats (Line / Wall / Dash).
 local SKILL_AIM_PROFILES: { [string]: AimProfile } = {
@@ -101,8 +103,8 @@ local isStarted = false
 local isActive = false
 local activeSlotIndex: number? = nil
 local activeProfile: AimProfile? = nil
-local activePrimaryColor = Color3.fromHex("#00D4FF")
-local activeAccentColor = Color3.fromHex("#7CEEFF")
+local activePrimaryColor = NATURAL_GOLD
+local activeAccentColor = NATURAL_PARCHMENT
 local currentTargetPosition: Vector3? = nil
 local currentIsCancelling = false
 
@@ -125,7 +127,8 @@ local function configurePreviewPart(part: Part, name: string, parent: Instance):
 	part.Locked = true
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
-	part.Material = Enum.Material.Neon
+	part.Material = Enum.Material.SmoothPlastic
+	part.Reflectance = 0
 	part.Transparency = 1
 	part.CFrame = HIDDEN_CFRAME
 	part.Parent = parent
@@ -188,15 +191,15 @@ local function ensurePoolAllocated(): Folder
 	end
 
 	local wallBody = configurePreviewPart(Instance.new("Part"), "WallSilhouetteBody", folder)
-	wallBody.Material = Enum.Material.ForceField
+	wallBody.Material = Enum.Material.SmoothPlastic
 	wallBodyPart = wallBody
 
 	local selBox = Instance.new("SelectionBox")
 	selBox.Name = "WallSilhouetteWireframe"
 	selBox.Adornee = wallBody
-	selBox.LineThickness = 0.055
-	selBox.Transparency = 0.15
-	selBox.SurfaceTransparency = 0.88
+	selBox.LineThickness = 0.04
+	selBox.Transparency = 0.28
+	selBox.SurfaceTransparency = 0.9
 	selBox.Visible = false
 	selBox.Parent = folder
 	wallSelectionBox = selBox
@@ -363,60 +366,60 @@ local function renderCorridorArrow(
 	if corridorFill ~= nil then
 		corridorFill.Size = Vector3.new(safeWidth, 0.04, safeLen)
 		corridorFill.Color = primaryColor
-		corridorFill.Transparency = 0.84
+		corridorFill.Transparency = 0.8
 		corridorFill.CFrame = baseCF * CFrame.new(0, -0.02, 0)
 	end
 
 	if corridorLeftRail ~= nil then
-		corridorLeftRail.Size = Vector3.new(0.14, 0.08, safeLen)
+		corridorLeftRail.Size = Vector3.new(0.15, 0.07, safeLen)
 		corridorLeftRail.Color = accentColor
-		corridorLeftRail.Transparency = 0.22
+		corridorLeftRail.Transparency = 0.28
 		corridorLeftRail.CFrame = CFrame.lookAt(midPos - (rightVec * halfWidth), endPos - (rightVec * halfWidth))
 	end
 
 	if corridorRightRail ~= nil then
-		corridorRightRail.Size = Vector3.new(0.14, 0.08, safeLen)
+		corridorRightRail.Size = Vector3.new(0.15, 0.07, safeLen)
 		corridorRightRail.Color = accentColor
-		corridorRightRail.Transparency = 0.22
+		corridorRightRail.Transparency = 0.28
 		corridorRightRail.CFrame = CFrame.lookAt(midPos + (rightVec * halfWidth), endPos + (rightVec * halfWidth))
 	end
 
 	if corridorCenterRail ~= nil then
-		corridorCenterRail.Size = Vector3.new(0.07, 0.06, safeLen)
+		corridorCenterRail.Size = Vector3.new(0.08, 0.05, safeLen)
 		corridorCenterRail.Color = primaryColor
-		corridorCenterRail.Transparency = 0.55
+		corridorCenterRail.Transparency = 0.58
 		corridorCenterRail.CFrame = baseCF
 	end
 
-	-- Sharp chevron arrowhead at the tip.
-	local wingLen = math.clamp(safeWidth * 0.58, 1.8, 3.8)
+	-- Clean directional pointer wings at the tip.
+	local wingLen = math.clamp(safeWidth * 0.56, 1.8, 3.6)
 	local tipCF = CFrame.lookAt(endPos, endPos + flatDir)
 	if arrowLeftWing ~= nil then
-		arrowLeftWing.Size = Vector3.new(0.18, 0.1, wingLen)
+		arrowLeftWing.Size = Vector3.new(0.18, 0.08, wingLen)
 		arrowLeftWing.Color = accentColor
-		arrowLeftWing.Transparency = 0.12
+		arrowLeftWing.Transparency = 0.18
 		arrowLeftWing.CFrame = tipCF
 			* CFrame.new(-wingLen * 0.34, 0.02, wingLen * 0.34)
 			* CFrame.Angles(0, math.rad(45), 0)
 	end
 	if arrowRightWing ~= nil then
-		arrowRightWing.Size = Vector3.new(0.18, 0.1, wingLen)
+		arrowRightWing.Size = Vector3.new(0.18, 0.08, wingLen)
 		arrowRightWing.Color = accentColor
-		arrowRightWing.Transparency = 0.12
+		arrowRightWing.Transparency = 0.18
 		arrowRightWing.CFrame = tipCF
 			* CFrame.new(wingLen * 0.34, 0.02, wingLen * 0.34)
 			* CFrame.Angles(0, math.rad(-45), 0)
 	end
 
-	-- Animated holographic chevrons gliding forward along the corridor.
-	local chevWingLen = math.clamp(safeWidth * 0.42, 1.2, 2.4)
-	local scrollSpeed = 0.65
+	-- Gentle natural wind-guide markers flowing along the ground path.
+	local chevWingLen = math.clamp(safeWidth * 0.4, 1.2, 2.2)
+	local scrollSpeed = 0.48
 	local usableLen = math.max(1, safeLen - wingLen - 1.5)
 	for i, pair in chevronPairs do
 		local phase = ((now * scrollSpeed) + ((i - 1) / CHEVRON_COUNT)) % 1
 		local dist = 1.2 + (phase * usableLen)
 		local alphaEdge = math.sin(phase * math.pi)
-		local transparency = 1 - (0.72 * alphaEdge)
+		local transparency = 1 - (0.56 * alphaEdge)
 		local chevCF = CFrame.lookAt(originGround + (flatDir * dist), originGround + (flatDir * (dist + 1)))
 
 		pair.Left.Size = Vector3.new(0.12, 0.07, chevWingLen)
@@ -452,15 +455,15 @@ local function renderWallHologram(
 	if wallBodyPart ~= nil then
 		wallBodyPart.Size = Vector3.new(width, height, depth)
 		wallBodyPart.Color = primaryColor
-		wallBodyPart.Transparency = 0.62 - (0.08 * pulse)
+		wallBodyPart.Transparency = 0.72 - (0.05 * pulse)
 		wallBodyPart.CFrame = wallCF
 	end
 
 	if wallSelectionBox ~= nil then
 		wallSelectionBox.Color3 = accentColor
 		wallSelectionBox.SurfaceColor3 = primaryColor
-		wallSelectionBox.Transparency = 0.14
-		wallSelectionBox.SurfaceTransparency = 0.86
+		wallSelectionBox.Transparency = 0.28
+		wallSelectionBox.SurfaceTransparency = 0.9
 		wallSelectionBox.Visible = true
 	end
 
@@ -628,8 +631,9 @@ function AimPreviewController:Show(slotIndex: number, itemId: string, element: E
 
 	activeSlotIndex = slotIndex
 	activeProfile = profile
-	activePrimaryColor = elementVisual.Color
-	activeAccentColor = elementVisual.AccentColor
+	-- Blend elemental tint with warm parchment cream & Hunter gold for a clean natural aura indicator (non-neon).
+	activePrimaryColor = elementVisual.Color:Lerp(NATURAL_GOLD, 0.25)
+	activeAccentColor = elementVisual.AccentColor:Lerp(NATURAL_PARCHMENT, 0.42)
 	currentIsCancelling = false
 	isActive = true
 end

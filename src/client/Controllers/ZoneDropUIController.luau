@@ -1,6 +1,6 @@
 --!strict
--- Procedural Ambient Dark MMORPG HUD for Zone Status, Zone Transition Banner, Mini-Boss Pity Counter,
--- and DropNotify Loot Toasts colored with official docs/NAMING.md Rarity hex palettes & hologram/glitch gradients.
+-- Procedural Clean HxH Adventure / Card Binder HUD for Zone Status, Zone Transition Banner, Mini-Boss Pity Counter,
+-- and DropNotify Card/Loot Toasts colored with official docs/NAMING.md Rarity hex palettes & shimmer gradients.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -51,19 +51,21 @@ local RARE_SOUND_TIERS: { [Rarity]: boolean } = {
 }
 
 local PALETTE = {
-	SurfacePrimary = Color3.fromHex("#0A0D14"),
-	SurfaceSecondary = Color3.fromHex("#101521"),
-	SurfaceElevated = Color3.fromHex("#161E2E"),
-	BorderDim = Color3.fromHex("#232C3F"),
-	BorderSubtle = Color3.fromHex("#33415C"),
-	TextPrimary = Color3.fromHex("#EAEEF7"),
-	TextSecondary = Color3.fromHex("#9AA6BF"),
-	TextMuted = Color3.fromHex("#5F6B85"),
-	AccentCyan = Color3.fromHex("#00D4FF"),
+	SurfacePrimary = Color3.fromHex("#252830"),
+	SurfaceSecondary = Color3.fromHex("#2E323D"),
+	SurfaceElevated = Color3.fromHex("#3A3F4D"),
+	BorderDim = Color3.fromHex("#52586A"),
+	BorderSubtle = Color3.fromHex("#7A8296"),
+	TextPrimary = Color3.fromHex("#F6EFE2"),
+	TextSecondary = Color3.fromHex("#C8C2B4"),
+	TextMuted = Color3.fromHex("#918C80"),
+	AccentGold = Color3.fromHex("#E5C158"),
+	AccentCream = Color3.fromHex("#F5ECD7"),
+	AccentSilver = Color3.fromHex("#CBD2E1"),
 	AccentOmega = Color3.fromHex("#FFD700"),
-	AccentWarning = Color3.fromHex("#FFB020"),
-	AccentHealthy = Color3.fromHex("#39FF14"),
-	AccentDanger = Color3.fromHex("#FF1E42"),
+	AccentWarning = Color3.fromHex("#E69F3B"),
+	AccentHealthy = Color3.fromHex("#5EC269"),
+	AccentDanger = Color3.fromHex("#D94B5A"),
 }
 
 local ZoneDropUIController = {}
@@ -186,16 +188,16 @@ local function triggerZoneBanner(zoneName: string, extractedHaulCount: number?)
 	local myToken = bannerToken
 
 	if extractedHaulCount ~= nil and extractedHaulCount > 0 then
-		overline.Text = "CITADEL EXTRACTION COMPLETE"
-		overline.TextColor3 = PALETTE.AccentCyan
-		subtitle.Text = `+{extractedHaulCount} HAUL ITEM(S) MOVED TO CITADEL INVENTORY`
-		subtitle.TextColor3 = PALETTE.AccentCyan
+		overline.Text = "RETURNED TO THE CITADEL"
+		overline.TextColor3 = PALETTE.AccentGold
+		subtitle.Text = `+{extractedHaulCount} Haul Item(s) Moved to Citadel Inventory`
+		subtitle.TextColor3 = PALETTE.AccentCream
 	else
 		overline.Text = if zoneInfo.PvPEnabled
-			then "WARNING // HOSTILE PVP SECTOR"
-			elseif zoneInfo.IsSafeZone then "SANCTUARY ENCLAVE"
-			else "ENTERING SECTOR"
-		overline.TextColor3 = PALETTE.TextSecondary
+			then "DANGER • CONTESTED HUNTING GROUNDS"
+			elseif zoneInfo.IsSafeZone then "HUNTER TOWN SANCTUARY"
+			else "EXPLORING FRONTIER WILDS"
+		overline.TextColor3 = PALETTE.AccentSilver
 		subtitle.Text = zoneInfo.BannerSubtitle
 		subtitle.TextColor3 = if zoneInfo.PvPEnabled then PALETTE.AccentWarning else PALETTE.TextSecondary
 	end
@@ -314,7 +316,7 @@ local function updatePityCounterDisplay(newCount: number)
 	currentPityCount = clampedCount
 
 	if pityLabel ~= nil then
-		pityLabel.Text = `Defeat Boss {clampedCount}/{threshold} for Guaranteed OMEGA+`
+		pityLabel.Text = `Boss Bounty Pity: {clampedCount}/{threshold} • Guaranteed OMEGA+`
 	end
 
 	if pityFillBar ~= nil then
@@ -387,9 +389,11 @@ local function spawnDropToast(itemId: string, rarity: Rarity)
 	local elementName = if catalogEntry ~= nil then catalogEntry.Element else "PYRO"
 	local pillarLabel = if catalogEntry ~= nil
 		then (if catalogEntry.Pillar == "Rig" and catalogEntry.Slot ~= nil
-			then `Rig ({catalogEntry.Slot})`
-			else catalogEntry.Pillar)
-		else "Item"
+			then `Hunter Rig ({catalogEntry.Slot})`
+			elseif catalogEntry.Pillar == "CT" then "Skill Card"
+			else "Relic Shard")
+		else "Hunter Item"
+	local isSkillCard = catalogEntry ~= nil and catalogEntry.Pillar == "CT"
 
 	local currentZone = if localPlayer ~= nil and type(localPlayer:GetAttribute("CurrentZone")) == "string"
 		then (localPlayer:GetAttribute("CurrentZone") :: string)
@@ -401,28 +405,37 @@ local function spawnDropToast(itemId: string, rarity: Rarity)
 	local card = Instance.new("Frame")
 	card.Name = `DropToast_{toastOrderCounter}`
 	card.LayoutOrder = toastOrderCounter
-	card.Size = UDim2.new(0, 274, 0, 66)
+	card.Size = UDim2.new(0, 278, 0, 68)
 	card.BackgroundColor3 = PALETTE.SurfacePrimary
-	card.BackgroundTransparency = 0.45
+	card.BackgroundTransparency = 0.35
 	card.BorderSizePixel = 0
 	card.Parent = stack
-	addCorner(card, 8)
+	addCorner(card, 7)
 
 	local scale = Instance.new("UIScale")
 	scale.Scale = 0.92
 	scale.Parent = card
 
-	local stroke = addStroke(card, rarityVisual.Color, 1.3, 0.2)
+	local stroke = addStroke(card, rarityVisual.Color, 1.4, 0.16)
 
-	-- Left neon rarity stripe (supports NAMING.md solid hex, ETERNAL hologram gradient, & ANOMALY black-white glitch).
+	local innerFrame = Instance.new("Frame")
+	innerFrame.Name = "BinderCardTrim"
+	innerFrame.BackgroundTransparency = 1
+	innerFrame.Position = UDim2.new(0, 4, 0, 4)
+	innerFrame.Size = UDim2.new(1, -8, 1, -8)
+	innerFrame.Parent = card
+	addCorner(innerFrame, 5)
+	addStroke(innerFrame, PALETTE.AccentSilver, 1, 0.72)
+
+	-- Left rarity ribbon (supports NAMING.md solid hex, ETERNAL gradient, & ANOMALY black-white glitch).
 	local stripe = Instance.new("Frame")
 	stripe.Name = "RarityStripe"
-	stripe.Size = UDim2.new(0, 5, 1, -12)
-	stripe.Position = UDim2.new(0, 6, 0, 6)
+	stripe.Size = UDim2.new(0, 5, 1, -14)
+	stripe.Position = UDim2.new(0, 7, 0, 7)
 	stripe.BackgroundColor3 = if rarityVisual.Gradient ~= nil then Color3.new(1, 1, 1) else rarityVisual.Color
 	stripe.BorderSizePixel = 0
 	stripe.Parent = card
-	addCorner(stripe, 3)
+	addCorner(stripe, 2)
 
 	local stripeGradient: UIGradient? = nil
 	if rarityVisual.Gradient ~= nil then
@@ -436,33 +449,33 @@ local function spawnDropToast(itemId: string, rarity: Rarity)
 	local rarityTag = Instance.new("TextLabel")
 	rarityTag.Name = "RarityBadge"
 	rarityTag.BackgroundTransparency = 1
-	rarityTag.Position = UDim2.new(0, 18, 0, 6)
-	rarityTag.Size = UDim2.new(0, 138, 0, 15)
-	rarityTag.Font = Enum.Font.Code
-	rarityTag.TextSize = 11
+	rarityTag.Position = UDim2.new(0, 19, 0, 7)
+	rarityTag.Size = UDim2.new(0, 146, 0, 15)
+	rarityTag.Font = Enum.Font.GothamBold
+	rarityTag.TextSize = 10
 	rarityTag.TextXAlignment = Enum.TextXAlignment.Left
 	rarityTag.TextColor3 = rarityVisual.Color
-	rarityTag.Text = `DROP // [{rarity}]`
+	rarityTag.Text = if isSkillCard then `SKILL CARD • [{rarity}]` else `LOOT • [{rarity}]`
 	rarityTag.Parent = card
 
 	local destBadge = Instance.new("TextLabel")
 	destBadge.Name = "DestinationBadge"
 	destBadge.AnchorPoint = Vector2.new(1, 0)
-	destBadge.Position = UDim2.new(1, -10, 0, 6)
-	destBadge.Size = UDim2.new(0, 108, 0, 15)
+	destBadge.Position = UDim2.new(1, -11, 0, 7)
+	destBadge.Size = UDim2.new(0, 102, 0, 15)
 	destBadge.BackgroundTransparency = 1
-	destBadge.Font = Enum.Font.Code
+	destBadge.Font = Enum.Font.GothamSemibold
 	destBadge.TextSize = 10
 	destBadge.TextXAlignment = Enum.TextXAlignment.Right
 	destBadge.TextColor3 = if goesToHaul then PALETTE.AccentWarning else PALETTE.AccentHealthy
-	destBadge.Text = if goesToHaul then "-> HAUL (TRIP)" else "-> INVENTORY"
+	destBadge.Text = if goesToHaul then "TO HAUL" else "TO INVENTORY"
 	destBadge.Parent = card
 
 	local titleLabel = Instance.new("TextLabel")
 	titleLabel.Name = "ItemTitle"
 	titleLabel.BackgroundTransparency = 1
-	titleLabel.Position = UDim2.new(0, 18, 0, 23)
-	titleLabel.Size = UDim2.new(1, -28, 0, 20)
+	titleLabel.Position = UDim2.new(0, 19, 0, 24)
+	titleLabel.Size = UDim2.new(1, -30, 0, 20)
 	titleLabel.Font = Enum.Font.GothamBold
 	titleLabel.TextSize = 14
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -483,13 +496,13 @@ local function spawnDropToast(itemId: string, rarity: Rarity)
 	local metaLabel = Instance.new("TextLabel")
 	metaLabel.Name = "MetaLine"
 	metaLabel.BackgroundTransparency = 1
-	metaLabel.Position = UDim2.new(0, 18, 0, 44)
-	metaLabel.Size = UDim2.new(1, -28, 0, 15)
+	metaLabel.Position = UDim2.new(0, 19, 0, 45)
+	metaLabel.Size = UDim2.new(1, -30, 0, 15)
 	metaLabel.Font = Enum.Font.GothamMedium
 	metaLabel.TextSize = 11
 	metaLabel.TextXAlignment = Enum.TextXAlignment.Left
 	metaLabel.TextColor3 = PALETTE.TextSecondary
-	metaLabel.Text = `{pillarLabel}  •  {elementName}  •  {rarityVisual.Hex}`
+	metaLabel.Text = `{pillarLabel}  •  {elementName}`
 	metaLabel.Parent = card
 
 	local entry: ToastEntry = {
@@ -576,7 +589,7 @@ local function buildProceduralUI()
 	zBar.Name = "ZoneAccentBar"
 	zBar.Size = UDim2.new(0, 4, 1, -12)
 	zBar.Position = UDim2.new(0, 6, 0, 6)
-	zBar.BackgroundColor3 = Color3.fromHex("#D6E8FF")
+	zBar.BackgroundColor3 = PALETTE.AccentCream
 	zBar.BorderSizePixel = 0
 	zBar.Parent = zonePill
 	addCorner(zBar, 2)
@@ -590,7 +603,7 @@ local function buildProceduralUI()
 	zName.Font = Enum.Font.GothamBold
 	zName.TextSize = 12
 	zName.TextXAlignment = Enum.TextXAlignment.Left
-	zName.TextColor3 = Color3.fromHex("#D6E8FF")
+	zName.TextColor3 = PALETTE.AccentCream
 	zName.Text = "THE CITADEL"
 	zName.Parent = zonePill
 	zoneNameLabel = zName
@@ -600,11 +613,11 @@ local function buildProceduralUI()
 	zRule.BackgroundTransparency = 1
 	zRule.Position = UDim2.new(0, 16, 0, 20)
 	zRule.Size = UDim2.new(1, -24, 0, 14)
-	zRule.Font = Enum.Font.Code
+	zRule.Font = Enum.Font.GothamSemibold
 	zRule.TextSize = 10
 	zRule.TextXAlignment = Enum.TextXAlignment.Left
 	zRule.TextColor3 = PALETTE.TextSecondary
-	zRule.Text = "SAFE • NO PVP"
+	zRule.Text = "SAFE TOWN • NO PVP"
 	zRule.Parent = zonePill
 	zoneRuleLabel = zRule
 
@@ -614,11 +627,11 @@ local function buildProceduralUI()
 	pityPill.Position = UDim2.new(0, 0, 0, 44)
 	pityPill.Size = UDim2.new(1, 0, 0, 36)
 	pityPill.BackgroundColor3 = PALETTE.SurfacePrimary
-	pityPill.BackgroundTransparency = 0.1
+	pityPill.BackgroundTransparency = 0.08
 	pityPill.BorderSizePixel = 0
 	pityPill.Parent = topLeftCluster
 	addCorner(pityPill, 8)
-	pityStroke = addStroke(pityPill, PALETTE.BorderSubtle, 1, 0.25)
+	pityStroke = addStroke(pityPill, PALETTE.AccentGold, 1, 0.4)
 	pityPillFrame = pityPill
 
 	local pText = Instance.new("TextLabel")
@@ -626,12 +639,12 @@ local function buildProceduralUI()
 	pText.BackgroundTransparency = 1
 	pText.Position = UDim2.new(0, 10, 0, 5)
 	pText.Size = UDim2.new(1, -20, 0, 16)
-	pText.Font = Enum.Font.Code
+	pText.Font = Enum.Font.GothamSemibold
 	pText.TextSize = 10
 	pText.TextXAlignment = Enum.TextXAlignment.Left
 	pText.TextTruncate = Enum.TextTruncate.AtEnd
-	pText.TextColor3 = PALETTE.AccentOmega
-	pText.Text = `Defeat Boss 0/{Config.Drops.MiniBossPityThreshold} for Guaranteed OMEGA+`
+	pText.TextColor3 = PALETTE.AccentGold
+	pText.Text = `Boss Bounty Pity: 0/{Config.Drops.MiniBossPityThreshold} • Guaranteed OMEGA+`
 	pText.Parent = pityPill
 	pityLabel = pText
 
@@ -647,25 +660,25 @@ local function buildProceduralUI()
 	local pFill = Instance.new("Frame")
 	pFill.Name = "PityProgressFill"
 	pFill.Size = UDim2.fromScale(0, 1)
-	pFill.BackgroundColor3 = PALETTE.AccentOmega
+	pFill.BackgroundColor3 = PALETTE.AccentGold
 	pFill.BorderSizePixel = 0
 	pFill.Parent = pTrack
 	addCorner(pFill, 2)
 	pityFillBar = pFill
 
-	-- 2. Center-Top Zone Transition Banner (non-interactive overlay)
+	-- 2. Center-Top Zone Transition Banner (non-interactive HxH region plate)
 	local banner = Instance.new("Frame")
 	banner.Name = "ZoneTransitionBanner"
 	banner.Visible = false
 	banner.Active = false
 	banner.AnchorPoint = Vector2.new(0.5, 0)
 	banner.Position = UDim2.new(0.5, 0, 0, 52)
-	banner.Size = UDim2.new(0, 356, 0, 64)
+	banner.Size = UDim2.new(0, 368, 0, 66)
 	banner.BackgroundColor3 = PALETTE.SurfacePrimary
-	banner.BackgroundTransparency = 0.08
+	banner.BackgroundTransparency = 0.06
 	banner.BorderSizePixel = 0
 	banner.Parent = gui
-	addCorner(banner, 10)
+	addCorner(banner, 8)
 	bannerContainer = banner
 
 	local bScale = Instance.new("UIScale")
@@ -673,14 +686,14 @@ local function buildProceduralUI()
 	bScale.Parent = banner
 	bannerScale = bScale
 
-	bannerStroke = addStroke(banner, PALETTE.BorderSubtle, 1.2, 0.2)
+	bannerStroke = addStroke(banner, PALETTE.AccentGold, 1.3, 0.2)
 
 	local topTrim = Instance.new("Frame")
 	topTrim.Name = "TopTrim"
 	topTrim.AnchorPoint = Vector2.new(0.5, 0)
 	topTrim.Position = UDim2.new(0.5, 0, 0, 0)
-	topTrim.Size = UDim2.new(0.68, 0, 0, 2)
-	topTrim.BackgroundColor3 = PALETTE.AccentCyan
+	topTrim.Size = UDim2.new(0.72, 0, 0, 2)
+	topTrim.BackgroundColor3 = PALETTE.AccentGold
 	topTrim.BackgroundTransparency = 0.15
 	topTrim.BorderSizePixel = 0
 	topTrim.Parent = banner
@@ -690,8 +703,8 @@ local function buildProceduralUI()
 	bottomTrim.Name = "BottomTrim"
 	bottomTrim.AnchorPoint = Vector2.new(0.5, 1)
 	bottomTrim.Position = UDim2.new(0.5, 0, 1, 0)
-	bottomTrim.Size = UDim2.new(0.45, 0, 0, 2)
-	bottomTrim.BackgroundColor3 = PALETTE.AccentCyan
+	bottomTrim.Size = UDim2.new(0.48, 0, 0, 2)
+	bottomTrim.BackgroundColor3 = PALETTE.AccentGold
 	bottomTrim.BackgroundTransparency = 0.15
 	bottomTrim.BorderSizePixel = 0
 	bottomTrim.Parent = banner
@@ -702,21 +715,21 @@ local function buildProceduralUI()
 	bOverline.BackgroundTransparency = 1
 	bOverline.Position = UDim2.new(0, 12, 0, 6)
 	bOverline.Size = UDim2.new(1, -24, 0, 13)
-	bOverline.Font = Enum.Font.Code
+	bOverline.Font = Enum.Font.GothamBold
 	bOverline.TextSize = 10
-	bOverline.TextColor3 = PALETTE.TextSecondary
-	bOverline.Text = "SANCTUARY ENCLAVE"
+	bOverline.TextColor3 = PALETTE.AccentSilver
+	bOverline.Text = "HUNTER TOWN SANCTUARY"
 	bOverline.Parent = banner
 	bannerOverlineLabel = bOverline
 
 	local bTitle = Instance.new("TextLabel")
 	bTitle.Name = "ZoneTitle"
 	bTitle.BackgroundTransparency = 1
-	bTitle.Position = UDim2.new(0, 12, 0, 19)
+	bTitle.Position = UDim2.new(0, 12, 0, 20)
 	bTitle.Size = UDim2.new(1, -24, 0, 24)
 	bTitle.Font = Enum.Font.GothamBlack
 	bTitle.TextSize = 19
-	bTitle.TextColor3 = PALETTE.TextPrimary
+	bTitle.TextColor3 = PALETTE.AccentCream
 	bTitle.Text = "THE CITADEL"
 	bTitle.Parent = banner
 	bannerTitleLabel = bTitle
@@ -724,12 +737,12 @@ local function buildProceduralUI()
 	local bSub = Instance.new("TextLabel")
 	bSub.Name = "ZoneSubtitle"
 	bSub.BackgroundTransparency = 1
-	bSub.Position = UDim2.new(0, 12, 0, 44)
+	bSub.Position = UDim2.new(0, 12, 0, 45)
 	bSub.Size = UDim2.new(1, -24, 0, 14)
-	bSub.Font = Enum.Font.Code
-	bSub.TextSize = 10
+	bSub.Font = Enum.Font.GothamMedium
+	bSub.TextSize = 11
 	bSub.TextColor3 = PALETTE.TextSecondary
-	bSub.Text = "SAFE ZONE // PVP DISABLED"
+	bSub.Text = "Hunter Town Sanctuary • Safe Zone (No PvP)"
 	bSub.Parent = banner
 	bannerSubtitleLabel = bSub
 

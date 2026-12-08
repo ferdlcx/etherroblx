@@ -1,8 +1,8 @@
 # PROJECT: AETHER-CT — Game Plan v0.0.02 (Revisi)
 
-> Game Roblox **ambient dark MMORPG** bertema Sci-Fi + Mythos, berbasis **koleksi item berisi skill** dan **extraction PvP (nyolong loot)**.
+> Game Roblox **Natural Adventure World MMORPG ala Hunter x Hunter (Greed Island)** — dunia petualang alami berbasis **koleksi Skill Card & perlengkapan Hunter** serta **extraction PvP (nyolong loot)**.
 > Dokumen ini = Game Design Blueprint + Naming Bible + Zone System + Technical Plan + Roadmap.
-> Bahasa dokumen: Indonesia santai. **Semua istilah UI, kode, folder, dan variabel pakai Bahasa Inggris baku (Bagian 3).**
+> Bahasa dokumen: Indonesia santai. **Semua istilah kontrak kode, folder, dan variabel pakai Bahasa Inggris baku (Bagian 3) dan TIDAK boleh diubah ID-nya.**
 
 **Changelog revisi ini**
 - Extraction + stealing jadi **inti game** (masuk MVP).
@@ -10,8 +10,8 @@
 - Status **Raw/Secured dibuang**. Diganti konsep **Haul** (loot trip ini) yang tidak terlihat sebagai status item.
 - **Essence & Salvage dibuang** (terlalu kompleks).
 - **Insurance** dibayar Creds, tidak bisa dibeli Robux.
-- Fitur baru: **Install Pod** (CT harus di-install lewat tabung di Citadel).
-- Arah visual: **ambient dark MMORPG**.
+- Fitur baru: **Install Pod** (pedestal/altar binder tempat CT / Skill Card harus di-install di Citadel).
+- Arah visual (Theme Pivot): **Natural Adventure World ala HxH / Greed Island** (kota petualang biasa, padang rumput/hutan, ngarai batu, Card Binder, monster alam & bandit — tanpa cyberpunk, kabel sci-fi, robot/drone, atau neon gelap futuristik).
 
 ---
 
@@ -42,18 +42,20 @@
 
 ## 1. Visi & Pilar Desain
 
-**Elevator pitch:** Dunia gelap pasca-runtuh. Pemain berburu *Rig* (gear), *CT* (kaset skill yang harus di-install), dan *Shard* (pecahan artefak melayang di punggung). Keluar dari Citadel untuk farming, lalu **kabur dengan Extract Beacon** sebelum pemain lain merampas hasil buruanmu.
+**Elevator pitch:** Dunia petualang alami ala *Hunter x Hunter (Greed Island)* — mulai dari kota batu petualang yang hangat (*The Citadel*), padang rumput dan hutan belantara (*Frontier Sector*), hingga ngarai batu terjal tempat monster alam dan bandit berkeliaran (*Contested Zone*). Pemain mengumpulkan *Rig* (perlengkapan Hunter biasa), *CT* (*Skill Card* ala Greed Island yang harus dipasang ke slot aktif lewat *Install Pod* di kota), dan *Shard* (relik aura melayang di punggung). Keluar dari Citadel untuk berburu, lalu **pulang dengan Extract Beacon** sebelum pemburu lain merampas hasil buruanmu (*Haul*).
+
+> **Catatan Kontrak Kode:** Seluruh ID kontrak backend (`Rig`, `CT`, `Shard`, `Creds`, `Haul`, `InstallPod`, `Extract Beacon`, `Loot Crate`, ID item `ct_flame_01`, rarity `CYBER`/`OVERCLOCK`, dst.) **tetap dipertahankan** demi kompatibilitas sistem, tetapi seluruh *Display Name*, deskripsi, dunia 3D, dan UI memakai tema **Natural Adventure World / Card Binder** (tanpa cyberpunk, kabel sci-fi, robot/drone, atau neon gelap futuristik).
 
 | Pilar | Arti |
 |---|---|
-| **Collect** | Item terlihat, bisa dikoleksi dan dipamerkan. Ratusan item, slot terbatas. |
-| **Build** | Build ditentukan kombinasi Rig + CT + Shard. |
-| **Risk vs Reward** | Makin jauh dari Citadel, makin besar drop, makin besar risiko dirampok. |
-| **Tension** | Momen memanggil Beacon (5-15 detik) adalah klimaks tiap trip. |
-| **Flex** | Item langka harus *terlihat* (VFX, Shard melayang, broadcast). |
+| **Collect** | Kartu skill & gear Hunter terlihat rapi di Binder, bisa dikoleksi dan dipamerkan. Ratusan item, slot terbatas. |
+| **Build** | Build ditentukan kombinasi Rig (perlengkapan Hunter) + CT (Skill Card) + Shard (relik punggung). |
+| **Risk vs Reward** | Makin jauh dari Citadel, makin besar drop, makin besar risiko dirampok pemburu lain. |
+| **Tension** | Momen memanggil Beacon (5-15 detik) di tengah ngarai adalah klimaks tiap trip. |
+| **Flex** | Item langka harus *terlihat* (aura elemen alami, Shard melayang, notifikasi kartu langka). |
 | **Fair Economy** | Sink jelas, anti-dupe ketat, tidak ada kehilangan yang terasa curang. |
 
-**Referensi:** Valorant (gear rare), HxH Greed Island (kartu), Cyberpunk 2077 (implan), Tarkov/Deadzone (extraction), Grow a Garden / Steal-style Roblox hits (nyolong = viral), dark MMORPG (atmosfer).
+**Referensi:** Hunter x Hunter: Greed Island (dunia petualang alami, Skill Card & Card Binder), Tarkov/Deadzone (ketegangan extraction), Grow a Garden / Steal-style Roblox hits (nyolong = viral), action-adventure RPG fantasi alami.
 
 ---
 
@@ -580,25 +582,27 @@ Buffer 1-2 minggu.
 
 ## 18. Arah Visual, Audio & Asset Pipeline
 
-### 18.1 Visual: Ambient Dark MMORPG
-- Dunia gelap, murung, atmosferik. **Neon hanya sebagai aksen** (rarity, skill, Pod), sehingga item langka terlihat mencolok di latar gelap.
-- Citadel: enclave terang dingin sebagai kontras "tempat aman".
-- Roblox: pakai Future lighting, `Atmosphere`, fog, `ColorCorrection`, `Bloom`; ambient rendah dengan point light terarah.
-- Warna zona (putih/hijau/kuning/merah-ungu) tetap, tapi dengan saturasi lebih rendah.
+### 18.1 Visual: Natural Adventure World (HxH / Greed Island)
+- Dunia petualang alami yang cerah, hangat, dan organik — **hapus total elemen cyberpunk, kabel sci-fi, robot/drone, dan neon gelap futuristik**.
+- `The Citadel`: kota petualang biasa dengan bangunan batu hangat, struktur kayu, alun-alun guild Hunter, dan pepohonan teduh sebagai "tempat aman".
+- `Frontier Sector`: padang rumput terbuka, hutan rindang, jalan setapak tanah, dan singkapan batu alam tempat berburu monster alam.
+- `Contested Zone` & `The Deadzone`: ngarai batu terjal, tebing kuno, dan reruntuhan berlumut tempat bandit, Rogue Hunter, serta Mini-Boss menjaga area berisiko tinggi.
+- Roblox Lighting: pencahayaan siang/sore petualangan yang hangat dan jernih (`Atmosphere` alami, langit cerah berawan, `ColorCorrection` hangat natural, bayangan lembut). Cahaya aksen hanya dipakai secara organik untuk aura elemen skill, rarity item, pedestal *Install Pod*, dan batu *Extract Beacon*.
 
 ### 18.2 Audio
-- Ambient loop per zona, musik minimalis, intensitas naik saat combat.
-- SFX: hit, cast, drop (nada naik sesuai rarity), dengung Beacon, mekanik Pod.
-- Deafen (nanti): low-pass via SoundEffect + tinnitus.
+- Ambient alam per zona (angin padang rumput, kicau burung & dedaunan hutan, desau angin ngarai batu, suasana kota petualang), musik petualangan akustik/orkestra ringan yang naik intensitasnya saat combat.
+- SFX: hantaman fisik & elemen alami, *snap/flip* kartu skill, chime drop (nada naik sesuai rarity), resonansi batu *Extract Beacon*, dan mekanik altar/pedestal *Install Pod*.
+- Deafen (nanti): low-pass via SoundEffect + dengung telinga setelah benturan keras.
 
 ### 18.3 3D & VFX
-- Prototipe: Part/WedgePart + material Neon + ParticleEmitter/Beam/Trail.
-- Mesh final: Blender atau placeholder Creator Store.
-- Pooling VFX, batasi emitter aktif.
+- Prototipe: bentuk arsitektur batu/kayu & lanskap organik (`Part`/`WedgePart` dengan material alami `Cobblestone`, `Slate`, `Wood`, `Grass`, `Fabric`, `SmoothPlastic`) + `ParticleEmitter`/`Beam`/`Trail` berelemen alami (api, batu/debu tanah, hembusan angin). Tanpa prop kabel sci-fi, hologram neon cyberpunk, atau robot/drone.
+- Musuh dunia adalah binatang buas alam, bandit ngarai / Rogue Hunter, serta penjaga reruntuhan atau kera raksasa (mis. *Forest Beast*, *Canyon Bandit*, *Ruin Guardian*).
+- Pooling VFX tetap wajib aktif, batasi emitter aktif demi performa PC + Mobile.
 
-### 18.4 UI
-- Inventory, HUD skill, notifikasi drop, tas Loot Trip, UI Pod, pity counter.
-- Warna item selalu pakai hex rarity. Mobile-first bila target mobile.
+### 18.4 UI: Clean HxH Adventure / Card Binder
+- Seluruh UI (Inventory/Binder, HUD Skill Card, indikator Aim tanah, notifikasi Drop, tas Haul, UI Install Pod, Pity Counter) bergaya **Clean HxH Adventure / Card Binder**: panel bersih hangat/slate elegan dengan aksen emas, krem, dan perak.
+- Slot skill (`CT`) tampil seperti kartu Greed Island yang rapi dengan bingkai dalam dan lambang elemen; indikator aim di tanah bersih alami (bukan laser/hologram hacker neon).
+- Warna item selalu memakai palet hex *Rarity* resmi dari `NAMING.md`. Responsif untuk PC + Mobile.
 
 ---
 

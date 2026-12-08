@@ -1,5 +1,5 @@
 --!strict
--- MVP CT (Data-Cartridge) definitions following docs/CONTRACTS.md and docs/plan_game.md.
+-- MVP CT (Greed Island-style Skill Card) definitions following docs/CONTRACTS.md and docs/plan_game.md.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -11,8 +11,8 @@ local CTDatabase: { [string]: CTDefinition } = {
 	ct_flame_01 = {
 		Id = "ct_flame_01",
 		Pillar = "CT",
-		Name = "Flame",
-		Description = "Launches a concentrated pyro bolt that ignites targets over time.",
+		Name = "Skill Card: Flame",
+		Description = "Greed Island-style Skill Card [PYRO] — Releases a focused fire bolt from the card seal that ignites targets over time.",
 		Element = "PYRO",
 		Rarity = "PROTO",
 		Delivery = "PROJ",
@@ -33,8 +33,8 @@ local CTDatabase: { [string]: CTDefinition } = {
 	ct_stone_wall_01 = {
 		Id = "ct_stone_wall_01",
 		Pillar = "CT",
-		Name = "Stone Wall",
-		Description = "Raises a dense earthen barrier that blocks movement, slows nearby foes, and primes Duststorm.",
+		Name = "Skill Card: Stone Wall",
+		Description = "Greed Island-style Skill Card [TERRA] — Conjures a solid earthen ridge that blocks paths, slows nearby foes, and primes Duststorm.",
 		Element = "TERRA",
 		Rarity = "PROTO",
 		Delivery = "AOE",
@@ -59,8 +59,8 @@ local CTDatabase: { [string]: CTDefinition } = {
 	ct_gale_dash_01 = {
 		Id = "ct_gale_dash_01",
 		Pillar = "CT",
-		Name = "Gale Dash",
-		Description = "Propels forward on compressed wind, knocking enemies back and triggering Duststorm on TERRA.",
+		Name = "Skill Card: Gale Dash",
+		Description = "Greed Island-style Skill Card [AERO] — Unleashes a swift wind-step burst forward, knocking enemies back and triggering Duststorm on TERRA.",
 		Element = "AERO",
 		Rarity = "PROTO",
 		Delivery = "AOE",
