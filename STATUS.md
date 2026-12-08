@@ -3,7 +3,7 @@
 > Memori proyek lintas sesi. Jaga maksimal ~60 baris. Ringkas entri lama, jangan ditumpuk.
 
 - **Version:** v0.0.01 (Alpha MVP)
-- **Phase:** Fase 2 — Combat (3/3 Selesai — Siap Gate A Playtest & Lanjut Fase 3: Zona & Grind)
+- **Phase:** Fase 2 — Combat (3/3 + Polish 2.4 Selesai — Siap Gate A Playtest & Lanjut Fase 3: Zona & Grind)
 - **Last Updated:** 2026-12-08
 - **Plan:** `docs/plan_game.md` (v0.0.02 revisi)
 
@@ -24,6 +24,7 @@
 - [x] Fase 2 (1/3): `CombatService.luau` (HP/damage, `Slow`, `Knockback`, `Burn`, `ApplyStatus`, tracking elemen `ComboWindow` 3s -> reaksi `Duststorm`, 2 Studio Training Dummy) + `SkillRunner.luau` (`UseSkill` validasi ketat + 3 CT MVP)
 - [x] Fase 2 (2/3): `InputController.luau` (hybrid PC cursor + Mobile/ShiftLock center-camera raycast aiming & hotkey `1`–`3`) + `SkillHUDController.luau` (Ambient Dark Action Bar PC+Mobile touch buttons, cooldown sweep, active status badges & `Duststorm` blind overlay)
 - [x] Fase 2 (3/3): `CombatVFXController.luau` (`AssetRegistry` animation hook + fallback procedural pose/recoil & marker `CastRelease`/`HitStart`, pooled Ambient Dark VFX untuk `ct_flame_01`, `ct_stone_wall_01`, `ct_gale_dash_01`, & `Duststorm`, plus target hit-flash & safe camera shake)
+- [x] Fase 2 Polish (2.4): `AimPreviewController.luau` (pooled neon hologram ground indicator: Line `ct_flame_01`, Wall+Range `ct_stone_wall_01`, Dash+AOE `ct_gale_dash_01`, `CanQuery=false`) + upgrade `InputController` (PC Hold-to-Aim `1/2/3`, Quick-Cast `<0.15s`, Right-Click Cancel) & `SkillHUDController` (Mobile virtual drag-joystick + Cancel zone)
 
 ## Asset IDs
 - Semua key `Models`, `Sounds`, `Animations`, dan `VFX` combat terdaftar di `src/shared/AssetRegistry.luau` (masih placeholder `rbxassetid://0`, fallback prosedural aktif).
@@ -32,8 +33,8 @@
 - (kosong)
 
 ## Session Log (simpan 5 terakhir)
-- 2026-12-08: selesai Fase 1 (2/3) — InventoryService atomic satu pintu, starter kit, Remote EquipRig & replikasi ProfileSync ke client.
 - 2026-12-08: selesai Fase 1 (3/3) — procedural Ambient Dark Inventory/Haul/Loadout UI, hex Rarity resmi, EquipRig intent & hotkey PC+Mobile.
 - 2026-12-08: selesai Fase 2 (1/3) — kunci PC+Mobile & 3 CT slots; buat CombatService, SkillRunner (3 CT + Duststorm), Studio dummy & starter CT loadout.
 - 2026-12-08: selesai Fase 2 (2/3) — hybrid PC/Mobile aiming di InputController + procedural SkillHUDController (Action Bar touch, cooldown sweep, ApplyStatus & Duststorm blind).
 - 2026-12-08: selesai Fase 2 (3/3) — CombatVFXController (hook animasi AssetRegistry + marker CastRelease/HitStart, pooled VFX 3 CT & Duststorm, hit-flash & camera shake).
+- 2026-12-08: selesai Fase 2 Polish (2.4) — MOBA-style AimPreviewController (pooled neon hologram Line/Wall/Dash) + PC Hold-to-Aim/Quick-Cast/Right-Click Cancel & Mobile Drag-Joystick+Cancel.

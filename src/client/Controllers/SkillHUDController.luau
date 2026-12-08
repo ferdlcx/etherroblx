@@ -77,6 +77,19 @@ type StatusVisualPreset = {
 	TriggersDuststormBlind: boolean,
 }
 
+type ActiveTouchDrag = {
+	SlotIndex: number,
+	InputObject: InputObject,
+	OriginPos: Vector2,
+	CurrentPos: Vector2,
+	SkillRange: number,
+	IsOverCancel: boolean,
+}
+
+local TOUCH_DRAG_RADIUS = 64
+local TOUCH_DEADZONE_PX = 10
+local CANCEL_HIT_PADDING = 14
+
 local PALETTE = {
 	SurfacePrimary = Color3.fromHex("#090C13"),
 	SurfaceSlot = Color3.fromHex("#0F1420"),
@@ -160,6 +173,16 @@ local actionBarContainer: Frame? = nil
 local statusRowContainer: Frame? = nil
 local feedbackBannerLabel: TextLabel? = nil
 local mobileCrosshairFrame: Frame? = nil
+local touchDragPadFrame: Frame? = nil
+local touchDragPadStroke: UIStroke? = nil
+local touchDragKnobFrame: Frame? = nil
+local touchCancelButton: Frame? = nil
+local touchCancelStroke: UIStroke? = nil
+local touchCancelLabel: TextLabel? = nil
+
+local activeTouchDrag: ActiveTouchDrag? = nil
+local currentAimingSlot: number? = nil
+local currentAimCancelling = false
 
 local duststormRootFrame: Frame? = nil
 local duststormHazeLayer: Frame? = nil
@@ -277,7 +300,7 @@ local function pulseSlotFeedback(card: SlotCard, flashColor: Color3, isRejected:
 		card.OuterStroke.Color = flashColor
 		card.OuterStroke.Transparency = 0.05
 		task.delay(feedbackDuration, function()
-			if card.Button.Parent ~= nil then
+			if card.Button.Parent ~= nil and currentAimingSlot ~= card.SlotIndex then
 				card.OuterStroke.Color = if card.IsCorrupted
 					then PALETTE.AccentDanger
 					elseif card.IsInstalled then card.BaseRarityColor
@@ -286,6 +309,119 @@ local function pulseSlotFeedback(card: SlotCard, flashColor: Color3, isRejected:
 			end
 		end)
 	end
+end
+
+local function refreshAimingSlotVisuals()
+	for slotIndex = 1, Config.CTSlots do
+		local card = slotCards[slotIndex]
+		if card ~= nil then
+			if currentAimingSlot == slotIndex then
+				card.OuterStroke.Color = if currentAimCancelling then PALETTE.AccentDanger else PALETTE.AccentCyan
+				card.OuterStroke.Thickness = 2.4
+				card.OuterStroke.Transparency = 0.02
+				card.Scale.Scale = 1.05
+			else
+				card.OuterStroke.Color = if card.IsCorrupted
+					then PALETTE.AccentDanger
+					elseif card.IsInstalled then card.BaseRarityColor
+					else PALETTE.BorderDim
+				card.OuterStroke.Thickness = 1.5
+				card.OuterStroke.Transparency = if card.IsInstalled then 0.2 else 0.45
+				if card.Scale.Scale > 1.01 then
+					card.Scale.Scale = 1
+				end
+			end
+		end
+	end
+end
+
+local function clearTouchDragUI()
+	activeTouchDrag = nil
+	if touchDragPadFrame ~= nil then
+		touchDragPadFrame.Visible = false
+	end
+	if touchCancelButton ~= nil then
+		touchCancelButton.Visible = false
+	end
+end
+
+local function isPointInsideCancelButton(screenPos: Vector2): boolean
+	local cancelFrame = touchCancelButton
+	if cancelFrame == nil or not cancelFrame.Visible then
+		return false
+	end
+	local absPos = cancelFrame.AbsolutePosition
+	local absSize = cancelFrame.AbsoluteSize
+	return screenPos.X >= (absPos.X - CANCEL_HIT_PADDING)
+		and screenPos.X <= (absPos.X + absSize.X + CANCEL_HIT_PADDING)
+		and screenPos.Y >= (absPos.Y - CANCEL_HIT_PADDING)
+		and screenPos.Y <= (absPos.Y + absSize.Y + CANCEL_HIT_PADDING)
+end
+
+local function updateTouchDragVisualsAndAim(drag: ActiveTouchDrag)
+	local delta = drag.CurrentPos - drag.OriginPos
+	local clampedDelta = if delta.Magnitude > TOUCH_DRAG_RADIUS
+		then (delta.Unit * TOUCH_DRAG_RADIUS)
+		else delta
+
+	local overCancel = isPointInsideCancelButton(drag.CurrentPos)
+	drag.IsOverCancel = overCancel
+
+	if touchDragKnobFrame ~= nil then
+		touchDragKnobFrame.Position = UDim2.new(0.5, math.round(clampedDelta.X), 0.5, math.round(clampedDelta.Y))
+		touchDragKnobFrame.BackgroundColor3 = if overCancel then PALETTE.AccentDanger else PALETTE.AccentCyan
+	end
+	if touchDragPadStroke ~= nil then
+		touchDragPadStroke.Color = if overCancel then PALETTE.AccentDanger else PALETTE.AccentCyan
+	end
+	if touchCancelButton ~= nil and touchCancelStroke ~= nil and touchCancelLabel ~= nil then
+		touchCancelButton.BackgroundColor3 = if overCancel then Color3.fromHex("#4D0D1C") else Color3.fromHex("#1A0D13")
+		touchCancelButton.BackgroundTransparency = if overCancel then 0.04 else 0.16
+		touchCancelStroke.Color = PALETTE.AccentDanger
+		touchCancelStroke.Thickness = if overCancel then 2.2 else 1.3
+		touchCancelLabel.TextColor3 = if overCancel then PALETTE.TextPrimary else PALETTE.AccentDanger
+	end
+
+	local targetPos = InputController:ComputeTouchDragTargetPosition(
+		delta,
+		TOUCH_DRAG_RADIUS,
+		drag.SkillRange,
+		TOUCH_DEADZONE_PX
+	)
+	InputController:UpdateTouchAim(targetPos, overCancel)
+end
+
+local function beginTouchDragOnSlot(slotIndex: number, inputObject: InputObject)
+	if activeTouchDrag ~= nil then
+		return
+	end
+
+	local ok, profile = InputController:BeginTouchAim(slotIndex)
+	if not ok or profile == nil then
+		return
+	end
+
+	local startPos = Vector2.new(inputObject.Position.X, inputObject.Position.Y)
+	local drag: ActiveTouchDrag = {
+		SlotIndex = slotIndex,
+		InputObject = inputObject,
+		OriginPos = startPos,
+		CurrentPos = startPos,
+		SkillRange = profile.Range,
+		IsOverCancel = false,
+	}
+	activeTouchDrag = drag
+
+	local pad = touchDragPadFrame
+	if pad ~= nil then
+		pad.Position = UDim2.fromOffset(math.round(startPos.X), math.round(startPos.Y))
+		pad.Visible = true
+	end
+	if touchCancelButton ~= nil then
+		touchCancelButton.Visible = true
+	end
+
+	updateTouchDragVisualsAndAim(drag)
 end
 
 local function syncSlotCooldownFromAttribute(slotIndex: number)
@@ -649,6 +785,16 @@ local function updateCooldownsAndStatusesStep(dt: number)
 		mobileCrosshairFrame.Visible = showReticle
 	end
 
+	-- Keep Mobile drag-joystick ground aim synced while the player moves or turns camera.
+	local drag = activeTouchDrag
+	if drag ~= nil then
+		if invOpen or not InputController:IsAiming() then
+			clearTouchDragUI()
+		else
+			updateTouchDragVisualsAndAim(drag)
+		end
+	end
+
 	-- Smooth per-frame cooldown sweep across all CT slots.
 	for slotIndex = 1, Config.CTSlots do
 		local card = slotCards[slotIndex]
@@ -966,10 +1112,13 @@ local function createSlotCard(parent: Instance, slotIndex: number, isTouchMode: 
 		):Play()
 	end)
 
-	-- Direct touch & mouse button activation: on Mobile touch devices, prefer center-camera raycast instead of finger coordinates on the bottom HUD button!
-	button.Activated:Connect(function(inputObject: InputObject)
-		local isTouch = inputObject.UserInputType == Enum.UserInputType.Touch or isTouchLayoutPreferred()
-		InputController:RequestUseSkill(slotIndex, isTouch)
+	-- Mobile Touch: Hold & drag virtual joystick on slot button to aim around character + Cancel zone; PC Click: instant cast.
+	button.InputBegan:Connect(function(inputObject: InputObject)
+		if inputObject.UserInputType == Enum.UserInputType.Touch then
+			beginTouchDragOnSlot(slotIndex, inputObject)
+		elseif inputObject.UserInputType == Enum.UserInputType.MouseButton1 then
+			InputController:RequestUseSkill(slotIndex, false)
+		end
 	end)
 
 	return card
@@ -1172,6 +1321,62 @@ local function buildProceduralSkillHUD()
 	statusLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	statusLayout.Padding = UDim.new(0, 8)
 	statusLayout.Parent = statusRow
+
+	-- 3. Mobile Touch Virtual Drag-Joystick Pad & Cancel Cast Zone (shown only while holding a CT slot on touch).
+	local dragPad = Instance.new("Frame")
+	dragPad.Name = "TouchDragPad"
+	dragPad.AnchorPoint = Vector2.new(0.5, 0.5)
+	dragPad.Size = UDim2.fromOffset(TOUCH_DRAG_RADIUS * 2, TOUCH_DRAG_RADIUS * 2)
+	dragPad.BackgroundColor3 = PALETTE.SurfacePrimary
+	dragPad.BackgroundTransparency = 0.55
+	dragPad.Visible = false
+	dragPad.Active = false
+	dragPad.ZIndex = 20
+	dragPad.Parent = hudGui
+	addCorner(dragPad, TOUCH_DRAG_RADIUS)
+	touchDragPadStroke = addStroke(dragPad, PALETTE.AccentCyan, 1.6, 0.2)
+	touchDragPadFrame = dragPad
+
+	local dragKnob = Instance.new("Frame")
+	dragKnob.Name = "DragKnob"
+	dragKnob.AnchorPoint = Vector2.new(0.5, 0.5)
+	dragKnob.Position = UDim2.new(0.5, 0, 0.5, 0)
+	dragKnob.Size = UDim2.fromOffset(26, 26)
+	dragKnob.BackgroundColor3 = PALETTE.AccentCyan
+	dragKnob.BackgroundTransparency = 0.22
+	dragKnob.Active = false
+	dragKnob.ZIndex = 21
+	dragKnob.Parent = dragPad
+	addCorner(dragKnob, 99)
+	addStroke(dragKnob, PALETTE.TextPrimary, 1.2, 0.25)
+	touchDragKnobFrame = dragKnob
+
+	local cancelZone = Instance.new("Frame")
+	cancelZone.Name = "TouchCancelZone"
+	cancelZone.AnchorPoint = Vector2.new(0.5, 1)
+	cancelZone.Position = UDim2.new(0.5, 0, 1, barBottomOffset - barHeight - 14)
+	cancelZone.Size = UDim2.fromOffset(118, 36)
+	cancelZone.BackgroundColor3 = Color3.fromHex("#1A0D13")
+	cancelZone.BackgroundTransparency = 0.16
+	cancelZone.Visible = false
+	cancelZone.Active = false
+	cancelZone.ZIndex = 22
+	cancelZone.Parent = hudGui
+	addCorner(cancelZone, 18)
+	touchCancelStroke = addStroke(cancelZone, PALETTE.AccentDanger, 1.3, 0.15)
+	touchCancelButton = cancelZone
+
+	local cancelLbl = Instance.new("TextLabel")
+	cancelLbl.Name = "CancelLabel"
+	cancelLbl.BackgroundTransparency = 1
+	cancelLbl.Size = UDim2.new(1, 0, 1, 0)
+	cancelLbl.Font = Enum.Font.GothamBold
+	cancelLbl.TextSize = 12
+	cancelLbl.TextColor3 = PALETTE.AccentDanger
+	cancelLbl.Text = "X  CANCEL"
+	cancelLbl.ZIndex = 23
+	cancelLbl.Parent = cancelZone
+	touchCancelLabel = cancelLbl
 end
 
 local function handleCastAttemptFeedback(slotIndex: number, accepted: boolean, reason: InputController.CastAttemptReason)
@@ -1195,6 +1400,17 @@ local function handleCastAttemptFeedback(slotIndex: number, accepted: boolean, r
 		pulseSlotFeedback(card, PALETTE.AccentDanger, true)
 		local rem = math.max(0, card.CooldownEndServerTime - Workspace:GetServerTimeNow())
 		showFeedbackNotice(string.format("SLOT %d RECHARGING (%.1fs)", slotIndex, rem), PALETTE.TextSecondary)
+	elseif reason == "Cancelled" then
+		showFeedbackNotice("CAST CANCELLED", PALETTE.TextMuted)
+	end
+end
+
+local function handleAimStateChanged(slotIndex: number?, isCancelling: boolean)
+	currentAimingSlot = slotIndex
+	currentAimCancelling = isCancelling
+	refreshAimingSlotVisuals()
+	if slotIndex == nil and activeTouchDrag ~= nil then
+		clearTouchDragUI()
 	end
 end
 
@@ -1238,6 +1454,43 @@ function SkillHUDController:Start()
 	end)
 
 	InputController:OnSkillCastAttempt(handleCastAttemptFeedback)
+	InputController:OnAimStateChanged(handleAimStateChanged)
+
+	UserInputService.InputChanged:Connect(function(inputObject: InputObject)
+		local drag = activeTouchDrag
+		if drag == nil or inputObject ~= drag.InputObject then
+			return
+		end
+		drag.CurrentPos = Vector2.new(inputObject.Position.X, inputObject.Position.Y)
+		updateTouchDragVisualsAndAim(drag)
+	end)
+
+	UserInputService.InputEnded:Connect(function(inputObject: InputObject)
+		local drag = activeTouchDrag
+		if drag == nil or inputObject ~= drag.InputObject then
+			return
+		end
+
+		drag.CurrentPos = Vector2.new(inputObject.Position.X, inputObject.Position.Y)
+		local delta = drag.CurrentPos - drag.OriginPos
+		local overCancel = inputObject.UserInputState == Enum.UserInputState.Cancel
+			or isPointInsideCancelButton(drag.CurrentPos)
+		local skillRange = drag.SkillRange
+
+		clearTouchDragUI()
+
+		if overCancel then
+			InputController:CancelAim()
+		else
+			local finalTarget = InputController:ComputeTouchDragTargetPosition(
+				delta,
+				TOUCH_DRAG_RADIUS,
+				skillRange,
+				TOUCH_DEADZONE_PX
+			)
+			InputController:CommitTouchAim(finalTarget)
+		end
+	end)
 
 	for slotIndex = 1, Config.CTSlots do
 		local attrName = `CTCooldownEnd_{slotIndex}`
