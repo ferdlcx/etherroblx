@@ -18,6 +18,34 @@ return {
 		InitialLevel = 0,
 		MaxLevel = 10,
 	},
+	Inventory = {
+		MaxInventoryItems = 120,
+		MaxHaulItems = 30,
+		MaxUuidLength = 64,
+		MaxCreds = 999999999,
+	},
+	StarterKit = {
+		Enabled = true,
+		InitialCreds = 150,
+		InventoryItems = {
+			"rig_visor_proto_01",
+			"rig_cuff_proto_01",
+			"ct_flame_01",
+			"ct_stone_wall_01",
+			"ct_gale_dash_01",
+		},
+		AutoEquipRigIds = {
+			"rig_visor_proto_01",
+		},
+		StudioBonusItems = {
+			"rig_pauldron_cyber_01",
+			"shard_garuda_01",
+		},
+	},
+	RateLimits = {
+		EquipRigSeconds = 0.2,
+		RequestProfileSyncSeconds = 1.0,
+	},
 	MovementAirborneLimit = 3,
 	ComboWindow = 3,
 }

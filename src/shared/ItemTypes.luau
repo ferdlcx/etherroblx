@@ -140,17 +140,29 @@ export type CreateItemOptions = {
 
 export type Loadout = {
 	Rig: { [string]: string },
-	CT: { string },
+	-- String-keyed map ("1".."4") avoids sparse numeric array errors in Roblox DataStores when middle slots are uninstalled.
+	CT: { [string]: string },
 	Shard: string?,
 }
 
 export type Profile = {
 	Inventory: { string },
-	Items: { [string]: ItemInstance }?,
+	Items: { [string]: ItemInstance },
 	Loadout: Loadout,
 	Haul: { string },
 	Creds: number,
 	PityCounters: { [string]: number },
+	StarterKitGranted: boolean?,
+}
+
+export type ProfileSnapshot = {
+	Inventory: { string },
+	Items: { [string]: ItemInstance },
+	Loadout: Loadout,
+	Haul: { string },
+	Creds: number,
+	Revision: number,
+	ServerTime: number,
 }
 
 return {}

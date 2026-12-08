@@ -14,9 +14,11 @@ Client -> Server (intent saja):
 - `UninstallCT(podId: string, slotIndex: number)`
 - `ActivateBeacon()`
 - `ClaimCrateItem(crateId: string, itemUuid: string)`
-- `EquipRig(itemUuid: string)`
+- `EquipRig(itemUuid: string)` (kirim `""` atau `Uuid` Rig yang sedang terpasang untuk unequip slot tersebut; bisa juga `EquipRig(itemUuid: string, targetSlot: string?)` untuk unequip per nama slot saat `itemUuid == ""`)
+- `RequestProfileSync()` (meminta snapshot profile terbaru milik pemanggil)
 
 Server -> Client (render saja):
+- `ProfileSync(snapshot: ProfileSnapshot)` (sinkronisasi state `Inventory`, `Items`, `Haul`, `Loadout`, `Creds` ke pemilik profile)
 - `ApplyStatus(statusName, duration)`
 - `DropNotify(itemId, rarity)`
 - `BeaconState(playerId, state, secondsLeft)`

@@ -51,6 +51,7 @@ local WAIT_TIMEOUT_SECONDS = 15
 
 local PROFILE_TEMPLATE: ProfileData = {
 	Inventory = {},
+	Items = {},
 	Loadout = {
 		Rig = {},
 		CT = {},
@@ -59,6 +60,7 @@ local PROFILE_TEMPLATE: ProfileData = {
 	Haul = {},
 	Creds = 0,
 	PityCounters = {},
+	StarterKitGranted = false,
 }
 
 local DataService = {
@@ -82,6 +84,9 @@ local function sanitizeProfileData(data: ProfileData)
 	if type(data.Inventory) ~= "table" then
 		data.Inventory = {}
 	end
+	if type(data.Items) ~= "table" then
+		data.Items = {}
+	end
 	if type(data.Loadout) ~= "table" then
 		data.Loadout = {
 			Rig = {},
@@ -94,6 +99,15 @@ local function sanitizeProfileData(data: ProfileData)
 		end
 		if type(data.Loadout.CT) ~= "table" then
 			data.Loadout.CT = {}
+		else
+			-- Normalize legacy numeric slot keys into string slot keys ("1".."N") for ProfileStore sparse-table safety.
+			local normalizedCT: { [string]: string } = {}
+			for key, value in pairs(data.Loadout.CT :: { [any]: any }) do
+				if type(value) == "string" and value ~= "" then
+					normalizedCT[tostring(key)] = value
+				end
+			end
+			data.Loadout.CT = normalizedCT
 		end
 		if data.Loadout.Shard ~= nil and type(data.Loadout.Shard) ~= "string" then
 			data.Loadout.Shard = nil
@@ -102,11 +116,16 @@ local function sanitizeProfileData(data: ProfileData)
 	if type(data.Haul) ~= "table" then
 		data.Haul = {}
 	end
-	if type(data.Creds) ~= "number" or data.Creds ~= data.Creds or data.Creds < 0 then
+	if type(data.Creds) ~= "number" or data.Creds ~= data.Creds or math.abs(data.Creds) == math.huge or data.Creds < 0 then
 		data.Creds = 0
+	else
+		data.Creds = math.floor(data.Creds)
 	end
 	if type(data.PityCounters) ~= "table" then
 		data.PityCounters = {}
+	end
+	if data.StarterKitGranted ~= nil and type(data.StarterKitGranted) ~= "boolean" then
+		data.StarterKitGranted = false
 	end
 end
 
