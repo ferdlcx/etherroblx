@@ -28,6 +28,7 @@
 - [x] Fase 4 (1/4 — `agent-3d`): `LootBeaconPrefabBuilder.luau` — Model `LootCrate` & `Extract Beacon` (`BeaconStone`, `BeaconPillar`, `BeaconRing`) patuh `CONTRACTS.md` §§4–5
 - [x] Fase 4 (2/4 — `agent-coder`): aturan zona server-side di `CombatService` + `OnPlayerDied`; `ZoneService:GetDeathRules`; `HaulService` (Haul->`LootCrate` atomic, despawn 60s, combat-log 15s, `ClaimCrateItem` first-come per `Uuid`); `BeaconService` (`ActivateBeacon`, `BeaconState`, batal saat damage, teleport Citadel); helper `InventoryService`
 - [x] Fase 4 (3/4 — `agent-coder`): `BeaconUIController` (tombol HUD Extract Beacon + biaya `Creds` + `ActivateBeacon()`, progress bar countdown `BeaconState`, peringatan merah saat batal terkena serangan/combat) & `LootCrateUIController` (popup Loot Crate tema Clean HxH Card Binder, warna Rarity resmi + tombol ambil cepat `ClaimCrateItem(crateId, itemUuid)`)
+- [x] Studio Dev Terminal (`agent-coder`): `DevCommandService` + `DevTerminalController` khusus `RunService:IsStudio()` (toggle `F2` / `[DEV]`, Quick Buttons, Remote `DevCommand` satu pintu lewat Service resmi: `help`, `give`, `creds`, `tp`, `spawnmob`, `heal`, `corrupt`, `clearhaul`)
 
 ## Asset IDs
 - Semua key `Models`, `Sounds` (termasuk `DropCommon`, `DropRare`, `ZoneEnter`), `Animations`, dan `VFX` terdaftar di `src/shared/AssetRegistry.luau` (placeholder `rbxassetid://0`, fallback prosedural aktif).
@@ -36,8 +37,8 @@
 - Combat-log saat server shutdown dilewati via flag `BindToClose` + `ProfileStore.IsClosing` (urutan callback BindToClose tidak dijamin — cek saat playtest).
 
 ## Session Log (simpan 5 terakhir)
-- 2026-12-08: selesai Theme Pivot (2/2) — rombak 3D Map, Lighting & Mob Prefabs dari sci-fi cyberpunk ke dunia petualangan alami HxH / Greed Island (The Citadel Hunter Town, Frontier Grassland/Forest, Contested Rocky Canyon Ruins, Forest Beast, Canyon Bandit, Ruin Guardian).
 - 2026-12-08: selesai Fase 4 (1/4) — generator prefab 3D `LootBeaconPrefabBuilder.luau` (`LootCrate` + `Extract Beacon`).
 - 2026-12-08: selesai Fase 4 (2/4) — `HaulService` (Loot Crate atomic, combat-log, `ClaimCrateItem`), `BeaconService` (`ActivateBeacon`/`BeaconState`, interupsi damage, teleport Citadel), aturan zona Citadel/Frontier/Contested + Integrity loss saat mati.
 - 2026-12-08: selesai Fitur MOBA Analog Skill HUD — upgrade tombol slot CT (`SkillHUDController`, `InputController`, `AimPreviewController`) mendukung Hold-and-Drag Virtual Analog (Touch & Mouse Left Hold), rasio kamera `0..MaxRange` placement vs full directional, zona Cancel `[X]`, auto-target/front Quick-Cast, & PC `1/2/3`.
 - 2026-12-09: selesai Fase 4 (3/4) — `BeaconUIController` (HUD Extract Beacon, biaya Creds, progress bar countdown `BeaconState`, peringatan merah interupsi damage/combat) & `LootCrateUIController` (popup Loot Crate gaya Clean HxH Card Binder dengan warna Rarity + klaim cepat `ClaimCrateItem`), hapus auto-claim sementara pada `ProximityPrompt` crate.
+- 2026-12-09: selesai Studio Dev Terminal (`agent-coder`) — `DevCommandService` + `DevTerminalController` (`RunService:IsStudio()` only, `F2` & `[DEV]`, Quick Buttons, Remote `DevCommand` lewat Service resmi).

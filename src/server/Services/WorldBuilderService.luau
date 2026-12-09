@@ -5,9 +5,13 @@
 -- Non-destructive: never deletes existing Studio objects.
 
 local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local MobPrefabBuilder = require(script.Parent.Parent.Prefabs.MobPrefabBuilder)
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local SharedPrefabs = Shared:WaitForChild("Prefabs")
+local CitadelPrefabBuilder = require(SharedPrefabs:WaitForChild("CitadelPrefabBuilder"))
 
 export type ZoneDefinition = {
 	Name: string,
@@ -872,34 +876,56 @@ local function buildTheCitadel(worldFolder: Folder, zoneDef: ZoneDefinition)
 	-- Central Greed Island town fountain
 	buildCentralFountain(folder, zoneDef.CenterZ)
 
-	-- Reserved area markers for InstallPod (Card Binder Pedestal) & Repair NPC (Blacksmith/Appraiser)
-	local podMarker = createStaticPart({
-		Name = "PodAreaMarker",
-		Size = Vector3.new(12, 0.18, 12),
-		CFrame = CFrame.new(-16, FLOOR_TOP_Y + 0.42, zoneDef.CenterZ - 4),
-		Color = Color3.fromRGB(198, 172, 124),
-		Material = Enum.Material.Limestone,
-		Transparency = 0.35,
-		CanCollide = false,
-		CanQuery = false,
-		Parent = folder,
-	})
-	podMarker:SetAttribute("ReservedFor", "InstallPod")
-	podMarker:SetAttribute("ZoneName", zoneDef.Name)
+	-- Phase 5: Ancient Greed Island Card Binder Pedestal units (`InstallPod` contract: pod_01, pod_02, pod_03)
+	-- Placed cleanly around the West plaza quarter facing the central town fountain square
+	local podsFolder = Instance.new("Folder")
+	podsFolder.Name = "InstallPods"
+	podsFolder.Parent = folder
 
-	local npcMarker = createStaticPart({
-		Name = "NPCAreaMarker",
-		Size = Vector3.new(10, 0.18, 10),
-		CFrame = CFrame.new(16, FLOOR_TOP_Y + 0.42, zoneDef.CenterZ - 4),
-		Color = Color3.fromRGB(198, 172, 124),
-		Material = Enum.Material.Limestone,
-		Transparency = 0.35,
-		CanCollide = false,
-		CanQuery = false,
-		Parent = folder,
+	local plazaDeckTopY = FLOOR_TOP_Y + 0.39
+	local cobbleSquareTopY = FLOOR_TOP_Y + 0.22
+
+	local podPlacements = {
+		{
+			PodId = "pod_01",
+			Pos = Vector3.new(-17, plazaDeckTopY, zoneDef.CenterZ - 11),
+			LookAt = Vector3.new(0, plazaDeckTopY, zoneDef.CenterZ - 4),
+		},
+		{
+			PodId = "pod_02",
+			Pos = Vector3.new(-19, plazaDeckTopY, zoneDef.CenterZ - 2),
+			LookAt = Vector3.new(0, plazaDeckTopY, zoneDef.CenterZ - 2),
+		},
+		{
+			PodId = "pod_03",
+			Pos = Vector3.new(-17, plazaDeckTopY, zoneDef.CenterZ + 7),
+			LookAt = Vector3.new(0, plazaDeckTopY, zoneDef.CenterZ + 2),
+		},
+	}
+
+	for _, podInfo in podPlacements do
+		local podModel = CitadelPrefabBuilder.BuildInstallPod({
+			PodId = podInfo.PodId,
+			CFrame = CFrame.lookAt(podInfo.Pos, podInfo.LookAt),
+		})
+		podModel.Parent = podsFolder
+	end
+
+	-- Phase 6: Hunter Craftsman / Relic Appraiser (`NPCTechnician`) stationed at the Gear & Appraisal shop front
+	local npcFolder = Instance.new("Folder")
+	npcFolder.Name = "CitadelNPCs"
+	npcFolder.Parent = folder
+
+	local shopFrontPos = Vector3.new(41, cobbleSquareTopY, zoneDef.CenterZ - 16)
+	local shopLookTarget = Vector3.new(0, cobbleSquareTopY, zoneDef.CenterZ - 16)
+	local technicianModel = CitadelPrefabBuilder.BuildNPCTechnician({
+		NpcId = "npc_technician_01",
+		DisplayName = "Master Zepile",
+		RoleTitle = "HUNTER CRAFTSMAN • GEAR & APPRAISAL",
+		CFrame = CFrame.lookAt(shopFrontPos, shopLookTarget),
+		IncludeWorkbench = true,
 	})
-	npcMarker:SetAttribute("ReservedFor", "RepairNPC")
-	npcMarker:SetAttribute("ZoneName", zoneDef.Name)
+	technicianModel.Parent = npcFolder
 
 	-- Wooden benches around the fountain plaza
 	for _, side in { -1, 1 } do
@@ -1377,6 +1403,7 @@ end
 function WorldBuilderService.Init(_self: any, _services: { [string]: any })
 	configureNaturalAdventureLighting()
 	MobPrefabBuilder.EnsureServerStoragePrefabs()
+	CitadelPrefabBuilder.EnsureReplicatedTemplates()
 
 	if hasManualMapInWorkspace() then
 		collectExistingZoneBounds()
