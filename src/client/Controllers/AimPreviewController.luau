@@ -39,6 +39,7 @@ local PREVIEW_FOLDER_NAME = "AetherAimPreview"
 local HIDDEN_CFRAME = CFrame.new(0, -10000, 0)
 local GROUND_LIFT = 0.12
 local RING_SEGMENT_COUNT = 28
+local LOCK_RING_SEGMENT_COUNT = 20
 local CHEVRON_COUNT = 4
 local CANCEL_COLOR = Color3.fromHex("#D94B5A")
 local CANCEL_ACCENT = Color3.fromHex("#F29AA3")
@@ -87,6 +88,8 @@ local previewFolder: Folder? = nil
 -- Pooled hologram primitives (allocated once, reused forever with zero leaks).
 local primaryRingPool: RingPool? = nil
 local secondaryRingPool: RingPool? = nil
+local targetLockRingPool: RingPool? = nil
+local targetLockTicks: { Part } = {}
 local corridorFill: Part? = nil
 local corridorLeftRail: Part? = nil
 local corridorRightRail: Part? = nil
@@ -108,6 +111,10 @@ local activeAccentColor = NATURAL_PARCHMENT
 local currentTargetPosition: Vector3? = nil
 local smoothedTargetPosition: Vector3? = nil
 local currentIsCancelling = false
+local lockedTargetModel: Model? = nil
+local lockedTargetSnapPos: Vector3? = nil
+local smoothedLockedPos: Vector3? = nil
+local lockPulseUntil = 0
 local AIM_SMOOTH_SPEED = 42
 
 local function isFiniteNumber(value: number): boolean
@@ -174,6 +181,14 @@ local function ensurePoolAllocated(): Folder
 
 	primaryRingPool = createRingPool(folder, "PrimaryRing", RING_SEGMENT_COUNT)
 	secondaryRingPool = createRingPool(folder, "SecondaryRing", RING_SEGMENT_COUNT)
+	targetLockRingPool = createRingPool(folder, "TargetLockRing", LOCK_RING_SEGMENT_COUNT)
+
+	table.clear(targetLockTicks)
+	for i = 1, 4 do
+		local tick = configurePreviewPart(Instance.new("Part"), `TargetLockTick_{i}`, folder)
+		tick.Size = Vector3.new(0.14, 0.08, 0.65)
+		table.insert(targetLockTicks, tick)
+	end
 
 	local fill = configurePreviewPart(Instance.new("Part"), "CorridorFill", folder)
 	fill.Material = Enum.Material.SmoothPlastic
@@ -257,11 +272,23 @@ local function hideWallParts()
 	end
 end
 
-local function hideAllParts()
+local function hideTargetLockParts()
+	hideRing(targetLockRingPool)
+	for _, tick in targetLockTicks do
+		hidePart(tick)
+	end
+end
+
+local function hideSkillTelegraphParts()
 	hideRing(primaryRingPool)
 	hideRing(secondaryRingPool)
 	hideCorridorParts()
 	hideWallParts()
+end
+
+local function hideAllParts()
+	hideSkillTelegraphParts()
+	hideTargetLockParts()
 end
 
 local function getCharacterRoot(): (Model?, BasePart?)
@@ -490,14 +517,113 @@ local function renderWallHologram(
 	end
 end
 
+local function updateTargetLockRingFrame(dt: number, now: number)
+	local model = lockedTargetModel
+	local overridePos = lockedTargetSnapPos
+	local targetRoot: BasePart? = nil
+
+	if model ~= nil then
+		local hum = model:FindFirstChildOfClass("Humanoid")
+		local rootCandidate = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
+		if
+			model.Parent == nil
+			or hum == nil
+			or hum.Health <= 0
+			or rootCandidate == nil
+			or not rootCandidate:IsA("BasePart")
+		then
+			lockedTargetModel = nil
+			lockedTargetSnapPos = nil
+			smoothedLockedPos = nil
+			hideTargetLockParts()
+			return
+		end
+		targetRoot = rootCandidate
+	end
+
+	if targetRoot == nil and (overridePos == nil or not isFiniteVector3(overridePos)) then
+		smoothedLockedPos = nil
+		hideTargetLockParts()
+		return
+	end
+
+	local _, casterRoot = getCharacterRoot()
+	if casterRoot == nil then
+		smoothedLockedPos = nil
+		hideTargetLockParts()
+		return
+	end
+
+	ensurePoolAllocated()
+
+	local rawAnchor = if targetRoot ~= nil then targetRoot.Position else (overridePos :: Vector3)
+	local groundY = AimPreviewController:SampleGroundY(rawAnchor, rawAnchor.Y - 2.8)
+	local goalGround = Vector3.new(rawAnchor.X, groundY + 0.02, rawAnchor.Z)
+
+	local prevPos = smoothedLockedPos
+	local ringCenter: Vector3
+	if prevPos == nil or not isFiniteVector3(prevPos) then
+		ringCenter = goalGround
+	else
+		local safeDt = math.clamp(dt, 0, 0.1)
+		local alpha = 1 - math.exp(-safeDt * (AIM_SMOOTH_SPEED * 1.25))
+		ringCenter = prevPos:Lerp(goalGround, alpha)
+	end
+	smoothedLockedPos = ringCenter
+
+	local footprint = if targetRoot ~= nil
+		then math.max(targetRoot.Size.X, targetRoot.Size.Z)
+		else 2.4
+	local isPulsing = now < lockPulseUntil
+	local isEngaged = (isActive and not currentIsCancelling) or isPulsing
+	local breath = 0.09 * math.sin(now * 5.2)
+	local pulseBoost = if isPulsing then 0.24 else 0
+	local baseRadius = math.clamp(footprint * 0.95, 2.2, 4.8) + breath + pulseBoost
+
+	local rimColor = if isActive and not currentIsCancelling
+		then activePrimaryColor
+		else NATURAL_GOLD
+	local tickColor = if isActive and not currentIsCancelling
+		then activeAccentColor
+		else NATURAL_PARCHMENT
+	local rimTrans = if isEngaged then 0.16 else 0.38
+	local fillTrans = if isEngaged then 0.89 else 0.95
+
+	renderRing(
+		targetLockRingPool,
+		ringCenter,
+		baseRadius,
+		rimColor,
+		rimColor,
+		if isEngaged then 0.13 else 0.09,
+		rimTrans,
+		fillTrans
+	)
+
+	local rotOffset = now * (if isEngaged then 1.35 else 0.65)
+	local tickLen = if isEngaged then 0.72 else 0.54
+	for i, tick in targetLockTicks do
+		local angle = rotOffset + ((i - 1) * (math.pi * 0.5))
+		local dir = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		local tickPos = ringCenter + (dir * (baseRadius + (tickLen * 0.35)))
+		tick.Size = Vector3.new(0.13, 0.08, tickLen)
+		tick.Color = tickColor
+		tick.Transparency = if isEngaged then 0.12 else 0.34
+		tick.CFrame = CFrame.lookAt(tickPos, ringCenter)
+	end
+end
+
 local function updatePreviewFrame(dt: number)
+	local now = os.clock()
+	updateTargetLockRingFrame(dt, now)
+
 	if not isActive then
 		return
 	end
 	local profile = activeProfile
 	local targetGoal = currentTargetPosition
 	if profile == nil or targetGoal == nil or not isFiniteVector3(targetGoal) then
-		hideAllParts()
+		hideSkillTelegraphParts()
 		return
 	end
 
@@ -536,7 +662,6 @@ local function updatePreviewFrame(dt: number)
 		flatDir = if flatLook.Magnitude > 0.05 then flatLook.Unit else Vector3.new(0, 0, -1)
 	end
 
-	local now = os.clock()
 	local pulse = 0.5 + (0.5 * math.sin(now * 6.0))
 	local primaryColor = if currentIsCancelling then CANCEL_COLOR else activePrimaryColor
 	local accentColor = if currentIsCancelling then CANCEL_ACCENT else activeAccentColor
@@ -670,7 +795,40 @@ function AimPreviewController:Hide()
 	currentTargetPosition = nil
 	smoothedTargetPosition = nil
 	currentIsCancelling = false
-	hideAllParts()
+	hideSkillTelegraphParts()
+end
+
+function AimPreviewController:SetLockedTarget(targetModel: Model?, snapPosition: Vector3?)
+	if targetModel == nil and snapPosition == nil then
+		if lockedTargetModel ~= nil or lockedTargetSnapPos ~= nil then
+			lockedTargetModel = nil
+			lockedTargetSnapPos = nil
+			smoothedLockedPos = nil
+			hideTargetLockParts()
+		end
+		return
+	end
+	if targetModel ~= lockedTargetModel then
+		smoothedLockedPos = nil
+	end
+	lockedTargetModel = targetModel
+	lockedTargetSnapPos = if snapPosition ~= nil and isFiniteVector3(snapPosition) then snapPosition else nil
+end
+
+function AimPreviewController:PulseLockedTarget(targetModel: Model?)
+	if targetModel ~= nil then
+		if targetModel ~= lockedTargetModel then
+			smoothedLockedPos = nil
+		end
+		lockedTargetModel = targetModel
+	end
+	if lockedTargetModel ~= nil or lockedTargetSnapPos ~= nil then
+		lockPulseUntil = os.clock() + 0.28
+	end
+end
+
+function AimPreviewController:GetLockedTarget(): Model?
+	return lockedTargetModel
 end
 
 function AimPreviewController:IsActive(): boolean
@@ -701,6 +859,7 @@ function AimPreviewController:Start()
 	isStarted = true
 
 	localPlayer.CharacterRemoving:Connect(function()
+		self:SetLockedTarget(nil, nil)
 		self:Hide()
 	end)
 

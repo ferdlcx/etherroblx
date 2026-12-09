@@ -63,23 +63,66 @@ type TargetRuntimeState = {
 	ReactionImmunityUntil: { [string]: number },
 	LastCombatTagAt: number,
 	LastAttackerUserId: number?,
+	InvulnerableUntil: number,
 }
+
+type BasicAttackRuntimeState = {
+	LastRemoteAt: number,
+	NextSwingReadyAt: number,
+	ComboStep: number,
+	LastSwingAt: number,
+}
+
+type DodgeRuntimeState = {
+	LastRemoteAt: number,
+	ReadyAt: number,
+}
+
+type RecentNpcHitEntry = {
+	Position: Vector3,
+	Timestamp: number,
+}
+
+local M1_RATE_LIMIT_SECONDS = 0.15
+local M1_COMBO_RESET_SECONDS = 1.35
+local M1_STEP_COOLDOWNS = { 0.30, 0.30, 0.52 }
+local M1_STEP_DAMAGES = { 12, 14, 18 }
+local M1_STEP_RANGES = { 8.5, 8.5, 9.5 }
+local M1_CONE_MIN_DOT = 0.30
+local M1_POINT_BLANK_RADIUS = 3.2
+local M1_VERTICAL_TOLERANCE = 7.0
+local M1_FINISHER_KNOCKBACK = 13
+
+local DODGE_RATE_LIMIT_SECONDS = 0.18
+local DODGE_COOLDOWN_SECONDS = 1.5
+local DODGE_IFRAME_SECONDS = 0.35
+local DODGE_DISTANCE = 13.5
+local DODGE_DURATION_SECONDS = 0.20
 
 local CombatService = {}
 
 local applyStatusRemote: RemoteEvent? = nil
 local replicateSkillVFXRemote: RemoteEvent? = nil
+local basicAttackRemote: RemoteEvent? = nil
+local dodgeRemote: RemoteEvent? = nil
 local effectsFolder: Folder? = nil
 local dummyFolder: Folder? = nil
 
 local targetStates: { [Humanoid]: TargetRuntimeState } = {}
 local activeBurnTokens: { [Humanoid]: number } = {}
+local m1StatesByPlayer: { [Player]: BasicAttackRuntimeState } = {}
+local dodgeStatesByPlayer: { [Player]: DodgeRuntimeState } = {}
+local recentNpcHitByAttacker: { [Player]: RecentNpcHitEntry } = {}
 local playerDiedCallbacks: { PlayerDiedCallback } = {}
 local isInitialized = false
 local isStarted = false
 
 local function isFiniteNumber(value: number): boolean
 	return value == value and math.abs(value) < math.huge
+end
+
+local function isFiniteVector3(vec: Vector3): boolean
+	return isFiniteNumber(vec.X) and isFiniteNumber(vec.Y) and isFiniteNumber(vec.Z)
 end
 
 local function ensureRemoteEvent(folder: Folder, remoteName: string): RemoteEvent
@@ -111,6 +154,8 @@ local function ensureRemotes()
 
 	applyStatusRemote = ensureRemoteEvent(folder, "ApplyStatus")
 	replicateSkillVFXRemote = ensureRemoteEvent(folder, "ReplicateSkillVFX")
+	basicAttackRemote = ensureRemoteEvent(folder, "BasicAttack")
+	dodgeRemote = ensureRemoteEvent(folder, "Dodge")
 end
 
 local function getEffectsFolder(): Folder
@@ -150,6 +195,7 @@ local function getOrCreateTargetState(humanoid: Humanoid): TargetRuntimeState
 		ReactionImmunityUntil = {},
 		LastCombatTagAt = 0,
 		LastAttackerUserId = nil,
+		InvulnerableUntil = 0,
 	}
 	targetStates[humanoid] = created
 
@@ -236,6 +282,31 @@ local function computePlayerDefenseMitigation(player: Player): number
 
 	-- Soft diminishing mitigation curve capped safely below immunity.
 	return math.clamp(scaledDefense / (scaledDefense + 100), 0, 0.6)
+end
+
+local function computePlayerMeleeMultiplier(player: Player): number
+	local profile = DataService:GetProfile(player)
+	if profile == nil then
+		return 1
+	end
+
+	local powerBonus = 0
+	for _, rigUuid in profile.Loadout.Rig do
+		local instance = profile.Items[rigUuid]
+		if instance ~= nil and instance.Pillar == "Rig" and instance.Integrity > 0 then
+			local rigDef = ItemFactory:GetRigDefinition(instance.Id)
+			if rigDef ~= nil and rigDef.BaseStats.Power ~= nil then
+				powerBonus += rigDef.BaseStats.Power
+			end
+		end
+	end
+
+	return math.clamp(1 + (math.max(0, powerBonus) / 200), 1, 2.2)
+end
+
+local function isTargetInvulnerable(target: CombatTarget): boolean
+	local state = targetStates[target.Humanoid]
+	return state ~= nil and state.InvulnerableUntil > os.clock()
 end
 
 local function updateDummyHealthLabel(model: Model, humanoid: Humanoid)
@@ -478,7 +549,7 @@ function CombatService:FindTargetsAlongSegment(
 end
 
 function CombatService:ApplySlow(target: CombatTarget, slowRatio: number, duration: number)
-	if target.Humanoid.Health <= 0 then
+	if target.Humanoid.Health <= 0 or isTargetInvulnerable(target) then
 		return
 	end
 	if not isFiniteNumber(slowRatio) or not isFiniteNumber(duration) or duration <= 0 then
@@ -508,7 +579,7 @@ function CombatService:ApplySlow(target: CombatTarget, slowRatio: number, durati
 end
 
 function CombatService:ApplyKnockback(target: CombatTarget, originPosition: Vector3, force: number)
-	if target.Humanoid.Health <= 0 then
+	if target.Humanoid.Health <= 0 or isTargetInvulnerable(target) then
 		return
 	end
 	if not isFiniteNumber(force) or force <= 0 then
@@ -541,7 +612,7 @@ function CombatService:ApplyKnockback(target: CombatTarget, originPosition: Vect
 end
 
 function CombatService:ApplyBurn(target: CombatTarget, dps: number, duration: number, attacker: Player?)
-	if target.Humanoid.Health <= 0 then
+	if target.Humanoid.Health <= 0 or isTargetInvulnerable(target) then
 		return
 	end
 	if not isFiniteNumber(dps) or dps <= 0 or not isFiniteNumber(duration) or duration <= 0 then
@@ -711,7 +782,7 @@ function CombatService:ApplyDamage(target: CombatTarget, rawAmount: number, cont
 	end
 
 	local attacker = if context ~= nil then context.Attacker else nil
-	if not canAttackerDamageTarget(attacker, target) then
+	if not canAttackerDamageTarget(attacker, target) or isTargetInvulnerable(target) then
 		return {
 			AppliedDamage = 0,
 			RemainingHealth = target.Humanoid.Health,
@@ -726,6 +797,12 @@ function CombatService:ApplyDamage(target: CombatTarget, rawAmount: number, cont
 	if attacker ~= nil then
 		state.LastAttackerUserId = attacker.UserId
 		attacker:SetAttribute("LastCombatAt", os.time())
+		if target.Player == nil then
+			recentNpcHitByAttacker[attacker] = {
+				Position = target.RootPart.Position,
+				Timestamp = now,
+			}
+		end
 	end
 	if target.Player ~= nil then
 		target.Player:SetAttribute("LastCombatAt", os.time())
@@ -741,6 +818,12 @@ function CombatService:ApplyDamage(target: CombatTarget, rawAmount: number, cont
 
 	local remainingHealth = math.max(0, target.Humanoid.Health)
 	local killed = remainingHealth <= 0
+	if killed and attacker ~= nil and target.Player == nil then
+		recentNpcHitByAttacker[attacker] = {
+			Position = target.RootPart.Position,
+			Timestamp = os.clock(),
+		}
+	end
 
 	local reactionTriggered: string? = nil
 	if
@@ -784,6 +867,347 @@ function CombatService:SetBaseWalkSpeed(humanoid: Humanoid, baseSpeed: number)
 	recomputeTargetWalkSpeed(humanoid, state)
 end
 
+function CombatService:GrantInvulnerability(humanoid: Humanoid, durationSeconds: number)
+	if not isFiniteNumber(durationSeconds) or durationSeconds <= 0 or humanoid.Health <= 0 then
+		return
+	end
+	local state = getOrCreateTargetState(humanoid)
+	state.InvulnerableUntil = math.max(state.InvulnerableUntil, os.clock() + durationSeconds)
+end
+
+function CombatService:IsPlayerInvulnerable(player: Player): boolean
+	local character = player.Character
+	local humanoid = if character ~= nil then character:FindFirstChildOfClass("Humanoid") else nil
+	if humanoid == nil then
+		return false
+	end
+	local state = targetStates[humanoid]
+	return state ~= nil and state.InvulnerableUntil > os.clock()
+end
+
+function CombatService:GetRecentNpcHitPosition(attacker: Player, maxAgeSeconds: number?): Vector3?
+	local entry = recentNpcHitByAttacker[attacker]
+	if entry == nil then
+		return nil
+	end
+	local limit = if type(maxAgeSeconds) == "number" and isFiniteNumber(maxAgeSeconds) then maxAgeSeconds else 3.0
+	if (os.clock() - entry.Timestamp) <= limit then
+		return entry.Position
+	end
+	return nil
+end
+
+local function spawnBasicAttackSlashVisual(origin: Vector3, flatDir: Vector3, comboStep: number, range: number)
+	local slashCenter = origin + (flatDir * (range * 0.52)) + Vector3.new(0, 0.35, 0)
+	local tiltRad = if comboStep == 1 then math.rad(16) elseif comboStep == 2 then math.rad(-18) else 0
+	local slashPart = Instance.new("Part")
+	slashPart.Name = `BasicSlash_{comboStep}`
+	slashPart.Anchored = true
+	slashPart.CanCollide = false
+	slashPart.CanQuery = false
+	slashPart.CanTouch = false
+	slashPart.CastShadow = false
+	slashPart.Material = Enum.Material.SmoothPlastic
+	slashPart.Color = if comboStep == 3 then Color3.fromHex("#E5C158") else Color3.fromHex("#F5ECD7")
+	slashPart.Transparency = if comboStep == 3 then 0.25 else 0.38
+	slashPart.Size = if comboStep == 3
+		then Vector3.new(6.8, 0.32, 3.8)
+		else Vector3.new(5.6, 0.22, 3.0)
+	slashPart.CFrame = CFrame.lookAt(slashCenter, slashCenter + flatDir, Vector3.yAxis) * CFrame.Angles(0, 0, tiltRad)
+	slashPart.Parent = getEffectsFolder()
+	Debris:AddItem(slashPart, 0.16)
+end
+
+local function spawnDodgeStepVisual(origin: Vector3, flatDir: Vector3)
+	local ring = Instance.new("Part")
+	ring.Name = "DodgeWindStep"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.CastShadow = false
+	ring.Material = Enum.Material.SmoothPlastic
+	ring.Color = Color3.fromHex("#F5ECD7")
+	ring.Transparency = 0.45
+	ring.Size = Vector3.new(0.18, 4.4, 4.4)
+	ring.CFrame = CFrame.new(origin - Vector3.new(0, 2.2, 0)) * CFrame.Angles(0, 0, math.pi * 0.5)
+	ring:SetAttribute("Direction", flatDir)
+	ring.Parent = getEffectsFolder()
+	Debris:AddItem(ring, 0.20)
+end
+
+function CombatService:TryBasicAttack(player: Player, targetDirection: Vector3): (boolean, string?)
+	if typeof(targetDirection) ~= "Vector3" or not isFiniteVector3(targetDirection) then
+		return false, "InvalidDirection"
+	end
+	if targetDirection.Magnitude > 10000 then
+		return false, "DirectionOutOfBounds"
+	end
+
+	local character = player.Character
+	if character == nil then
+		return false, "NoCharacter"
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local rootPart = character:FindFirstChild("HumanoidRootPart")
+	if humanoid == nil or humanoid.Health <= 0 or rootPart == nil or not rootPart:IsA("BasePart") then
+		return false, "CasterNotAlive"
+	end
+
+	local now = os.clock()
+	local m1State = m1StatesByPlayer[player]
+	if m1State == nil then
+		m1State = {
+			LastRemoteAt = 0,
+			NextSwingReadyAt = 0,
+			ComboStep = 0,
+			LastSwingAt = 0,
+		}
+		m1StatesByPlayer[player] = m1State
+	end
+
+	if (m1State.NextSwingReadyAt - now) > Config.Combat.CooldownToleranceSeconds then
+		return false, "OnCooldown"
+	end
+
+	local nextStep: number
+	if m1State.ComboStep <= 0 or m1State.ComboStep >= 3 or (now - m1State.LastSwingAt) > M1_COMBO_RESET_SECONDS then
+		nextStep = 1
+	else
+		nextStep = m1State.ComboStep + 1
+	end
+
+	local stepCooldown = M1_STEP_COOLDOWNS[nextStep] or 0.32
+	local baseDamage = M1_STEP_DAMAGES[nextStep] or 12
+	local meleeRange = M1_STEP_RANGES[nextStep] or 8.5
+
+	m1State.ComboStep = nextStep
+	m1State.LastSwingAt = now
+	m1State.NextSwingReadyAt = now + stepCooldown
+
+	local serverNow = Workspace:GetServerTimeNow()
+	player:SetAttribute("M1ComboStep", nextStep)
+	player:SetAttribute("M1CooldownEnd", serverNow + stepCooldown)
+
+	local flatDir = Vector3.new(targetDirection.X, 0, targetDirection.Z)
+	if flatDir.Magnitude <= 0.05 then
+		local look = rootPart.CFrame.LookVector
+		flatDir = Vector3.new(look.X, 0, look.Z)
+	end
+	flatDir = if flatDir.Magnitude > 0.01 then flatDir.Unit else Vector3.new(0, 0, -1)
+
+	local origin = rootPart.Position
+	local scaledDamage = baseDamage * computePlayerMeleeMultiplier(player)
+
+	spawnBasicAttackSlashVisual(origin, flatDir, nextStep, meleeRange)
+	self:BroadcastSkillVFX(({
+		Kind = "BasicAttack",
+		SkillId = `BasicAttack_{nextStep}`,
+		Element = "AERO",
+		CasterUserId = player.UserId,
+		Origin = origin,
+		TargetPosition = origin + (flatDir * meleeRange),
+		Direction = flatDir,
+		Radius = meleeRange,
+		Duration = 0.18,
+		ProjectileSpeed = nil,
+	} :: any))
+
+	local candidates = self:FindTargetsInRadius(origin, meleeRange, player)
+	for _, target in candidates do
+		local offset = target.RootPart.Position - origin
+		if math.abs(offset.Y) <= M1_VERTICAL_TOLERANCE then
+			local planarOffset = Vector3.new(offset.X, 0, offset.Z)
+			local planarDist = planarOffset.Magnitude
+			local inCone = planarDist <= M1_POINT_BLANK_RADIUS
+				or (planarDist <= meleeRange and planarOffset.Unit:Dot(flatDir) >= M1_CONE_MIN_DOT)
+			if inCone then
+				local result = self:ApplyDamage(target, scaledDamage, {
+					Attacker = player,
+					SkillId = `BasicAttack_{nextStep}`,
+					Element = nil,
+					ApplyElementTag = false,
+					HitPosition = target.RootPart.Position,
+				})
+				if nextStep == 3 and result.AppliedDamage > 0 and not result.Killed then
+					self:ApplyKnockback(target, origin, M1_FINISHER_KNOCKBACK)
+				end
+			end
+		end
+	end
+
+	return true, nil
+end
+
+function CombatService:TryDodge(player: Player, moveDirection: Vector3): (boolean, string?)
+	if typeof(moveDirection) ~= "Vector3" or not isFiniteVector3(moveDirection) then
+		return false, "InvalidDirection"
+	end
+	if moveDirection.Magnitude > 10000 then
+		return false, "DirectionOutOfBounds"
+	end
+
+	local character = player.Character
+	if character == nil then
+		return false, "NoCharacter"
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local rootPart = character:FindFirstChild("HumanoidRootPart")
+	if
+		humanoid == nil
+		or humanoid.Health <= 0
+		or humanoid.PlatformStand
+		or humanoid.Sit
+		or rootPart == nil
+		or not rootPart:IsA("BasePart")
+		or rootPart.Anchored
+	then
+		return false, "CannotDodge"
+	end
+
+	local now = os.clock()
+	local dodgeState = dodgeStatesByPlayer[player]
+	if dodgeState == nil then
+		dodgeState = {
+			LastRemoteAt = 0,
+			ReadyAt = 0,
+		}
+		dodgeStatesByPlayer[player] = dodgeState
+	end
+
+	if (dodgeState.ReadyAt - now) > Config.Combat.CooldownToleranceSeconds then
+		return false, "OnCooldown"
+	end
+
+	dodgeState.ReadyAt = now + DODGE_COOLDOWN_SECONDS
+
+	local flatDir = Vector3.new(moveDirection.X, 0, moveDirection.Z)
+	if flatDir.Magnitude <= 0.05 then
+		local move = humanoid.MoveDirection
+		flatDir = Vector3.new(move.X, 0, move.Z)
+	end
+	if flatDir.Magnitude <= 0.05 then
+		local look = rootPart.CFrame.LookVector
+		flatDir = Vector3.new(look.X, 0, look.Z)
+	end
+	flatDir = if flatDir.Magnitude > 0.01 then flatDir.Unit else Vector3.new(0, 0, -1)
+
+	local startPos = rootPart.Position
+	local obstacleParams = RaycastParams.new()
+	obstacleParams.FilterType = Enum.RaycastFilterType.Exclude
+	obstacleParams.FilterDescendantsInstances = { character, getEffectsFolder() }
+	obstacleParams.IgnoreWater = true
+
+	local forwardHit = Workspace:Raycast(startPos, flatDir * DODGE_DISTANCE, obstacleParams)
+	local safeDistance = if forwardHit ~= nil
+		then math.max(0, forwardHit.Distance - Config.Combat.DashGroundClearance)
+		else DODGE_DISTANCE
+	local safeDestination = startPos + (flatDir * safeDistance)
+
+	self:GrantInvulnerability(humanoid, DODGE_IFRAME_SECONDS)
+
+	local serverNow = Workspace:GetServerTimeNow()
+	player:SetAttribute("DodgeCooldownEnd", serverNow + DODGE_COOLDOWN_SECONDS)
+	player:SetAttribute("DodgeIFrameUntil", serverNow + DODGE_IFRAME_SECONDS)
+	player:SetAttribute("SkillDashUntil", now + DODGE_DURATION_SECONDS + 0.30)
+
+	self:SendStatusToPlayer(player, "Dodge", DODGE_IFRAME_SECONDS)
+	spawnDodgeStepVisual(startPos, flatDir)
+	self:BroadcastSkillVFX(({
+		Kind = "Dodge",
+		SkillId = "Dodge",
+		Element = "AERO",
+		CasterUserId = player.UserId,
+		Origin = startPos,
+		TargetPosition = safeDestination,
+		Direction = flatDir,
+		Radius = 3.5,
+		Duration = DODGE_DURATION_SECONDS,
+		ProjectileSpeed = nil,
+	} :: any))
+
+	local okOwner, owner = pcall(function()
+		return rootPart:GetNetworkOwner()
+	end)
+	if okOwner and owner == nil then
+		if safeDistance > 0.5 then
+			rootPart.CFrame = CFrame.lookAt(safeDestination, safeDestination + flatDir, Vector3.yAxis)
+			rootPart.AssemblyLinearVelocity = flatDir * 22
+		end
+	else
+		-- Authoritative post-roll wall sanity guard in case client velocity encounters an obstacle desync.
+		task.delay(DODGE_DURATION_SECONDS + 0.05, function()
+			if rootPart.Parent == nil or humanoid.Health <= 0 then
+				return
+			end
+			local delta = rootPart.Position - startPos
+			local planarDelta = Vector3.new(delta.X, 0, delta.Z)
+			if planarDelta.Magnitude > 0.5 and planarDelta.Magnitude <= (DODGE_DISTANCE + 10) then
+				local wallCheck = Workspace:Raycast(startPos, planarDelta, obstacleParams)
+				if wallCheck ~= nil then
+					local clampedDist = math.max(0, wallCheck.Distance - Config.Combat.DashGroundClearance)
+					local clampedPos = startPos + (planarDelta.Unit * clampedDist)
+					rootPart.CFrame = CFrame.lookAt(
+						Vector3.new(clampedPos.X, rootPart.Position.Y, clampedPos.Z),
+						Vector3.new(clampedPos.X, rootPart.Position.Y, clampedPos.Z) + flatDir,
+						Vector3.yAxis
+					)
+					rootPart.AssemblyLinearVelocity = Vector3.zero
+				end
+			end
+		end)
+	end
+
+	return true, nil
+end
+
+local function handleBasicAttackRemote(player: Player, rawTargetDirection: any)
+	local now = os.clock()
+	local state = m1StatesByPlayer[player]
+	if state ~= nil and (now - state.LastRemoteAt) < M1_RATE_LIMIT_SECONDS then
+		return
+	end
+	if state == nil then
+		state = {
+			LastRemoteAt = now,
+			NextSwingReadyAt = 0,
+			ComboStep = 0,
+			LastSwingAt = 0,
+		}
+		m1StatesByPlayer[player] = state
+	else
+		state.LastRemoteAt = now
+	end
+
+	if typeof(rawTargetDirection) ~= "Vector3" then
+		return
+	end
+	CombatService:TryBasicAttack(player, rawTargetDirection)
+end
+
+local function handleDodgeRemote(player: Player, rawMoveDirection: any)
+	local now = os.clock()
+	local state = dodgeStatesByPlayer[player]
+	if state ~= nil and (now - state.LastRemoteAt) < DODGE_RATE_LIMIT_SECONDS then
+		return
+	end
+	if state == nil then
+		state = {
+			LastRemoteAt = now,
+			ReadyAt = 0,
+		}
+		dodgeStatesByPlayer[player] = state
+	else
+		state.LastRemoteAt = now
+	end
+
+	if typeof(rawMoveDirection) ~= "Vector3" then
+		return
+	end
+	CombatService:TryDodge(player, rawMoveDirection)
+end
+
 function CombatService:IsInCombat(player: Player): boolean
 	local character = player.Character
 	local humanoid = if character ~= nil then character:FindFirstChildOfClass("Humanoid") else nil
@@ -825,6 +1249,7 @@ function CombatService:DebugHealAndClearStatus(player: Player): (boolean, number
 	table.clear(state.Slows)
 	table.clear(state.Elements)
 	state.LastCombatTagAt = 0
+	state.InvulnerableUntil = 0
 	player:SetAttribute("LastCombatAt", 0)
 
 	recomputeTargetWalkSpeed(humanoid, state)
@@ -1131,10 +1556,23 @@ function CombatService:Start()
 
 	ensureRemotes()
 
+	if basicAttackRemote ~= nil then
+		basicAttackRemote.OnServerEvent:Connect(handleBasicAttackRemote)
+	end
+	if dodgeRemote ~= nil then
+		dodgeRemote.OnServerEvent:Connect(handleDodgeRemote)
+	end
+
 	Players.PlayerAdded:Connect(bindPlayer)
 	for _, player in Players:GetPlayers() do
 		bindPlayer(player)
 	end
+
+	Players.PlayerRemoving:Connect(function(player: Player)
+		m1StatesByPlayer[player] = nil
+		dodgeStatesByPlayer[player] = nil
+		recentNpcHitByAttacker[player] = nil
+	end)
 
 	ensureStudioTrainingGround()
 end

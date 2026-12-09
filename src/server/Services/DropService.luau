@@ -10,6 +10,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Enums = require(Shared:WaitForChild("Enums"))
 local ItemTypes = require(Shared:WaitForChild("ItemTypes"))
 
+local CombatService = require(script.Parent:WaitForChild("CombatService"))
 local InventoryService = require(script.Parent:WaitForChild("InventoryService"))
 local ItemFactory = require(script.Parent:WaitForChild("ItemFactory"))
 local ZoneService = require(script.Parent:WaitForChild("ZoneService"))
@@ -17,11 +18,29 @@ local ZoneService = require(script.Parent:WaitForChild("ZoneService"))
 export type Rarity = ItemTypes.Rarity
 export type ItemInstance = ItemTypes.ItemInstance
 
+export type DroppedItemSummary = {
+	ItemId: string,
+	Rarity: Rarity,
+}
+
+export type MobDropVFXPayload = {
+	Position: Vector3,
+	KillerUserId: number,
+	ArchetypeId: string,
+	ZoneName: string,
+	IsMiniBoss: boolean,
+	Destination: "Inventory" | "Haul",
+	CredsAwarded: number,
+	PityTriggered: boolean,
+	Items: { DroppedItemSummary },
+}
+
 export type DropOutcome = {
 	CredsAwarded: number,
 	DroppedItems: { ItemInstance },
 	Destination: "Inventory" | "Haul",
 	PityTriggered: boolean,
+	DeathPosition: Vector3?,
 }
 
 local RARITY_ORDER: { Rarity } = {
@@ -54,6 +73,7 @@ local BOOSTED_RARITY_SET: { [Rarity]: boolean } = {
 local DropService = {}
 
 local dropNotifyRemote: RemoteEvent? = nil
+local mobDropVFXRemote: RemoteEvent? = nil
 local itemPoolByRarity: { [Rarity]: { string } } = {
 	SCRAP = {},
 	PROTO = {},
@@ -96,6 +116,15 @@ local function ensureRemotes()
 	end
 
 	dropNotifyRemote = ensureRemoteEvent(folder, "DropNotify")
+	mobDropVFXRemote = ensureRemoteEvent(folder, "MobDropVFX")
+end
+
+local function isFiniteNumber(value: number): boolean
+	return value == value and math.abs(value) < math.huge
+end
+
+local function isFiniteVector3(vec: Vector3): boolean
+	return isFiniteNumber(vec.X) and isFiniteNumber(vec.Y) and isFiniteNumber(vec.Z)
 end
 
 local function rebuildRarityItemPools()
@@ -203,10 +232,36 @@ local function pickItemIdForRarity(targetRarity: Rarity): string?
 	return nil
 end
 
+local function ensureItemPoolsReady()
+	if #itemPoolByRarity.PROTO == 0 and #itemPoolByRarity.SCRAP == 0 then
+		rebuildRarityItemPools()
+	end
+end
+
+local function resolveMobDeathPosition(killer: Player, explicitDeathPos: Vector3?): Vector3
+	if typeof(explicitDeathPos) == "Vector3" and isFiniteVector3(explicitDeathPos) then
+		return explicitDeathPos
+	end
+
+	local recentHitPos = CombatService:GetRecentNpcHitPosition(killer, 3.0)
+	if recentHitPos ~= nil and isFiniteVector3(recentHitPos) then
+		return recentHitPos
+	end
+
+	local character = killer.Character
+	local rootPart = if character ~= nil then character:FindFirstChild("HumanoidRootPart") else nil
+	if rootPart ~= nil and rootPart:IsA("BasePart") then
+		return rootPart.Position
+	end
+
+	return Vector3.zero
+end
+
 local function grantRolledItem(
 	player: Player,
 	itemId: string,
-	destination: "Inventory" | "Haul"
+	destination: "Inventory" | "Haul",
+	dropPosition: Vector3
 ): ItemInstance?
 	local created: ItemInstance? = nil
 	local reason: string? = nil
@@ -224,17 +279,22 @@ local function grantRolledItem(
 		return nil
 	end
 
+	if dropNotifyRemote == nil then
+		ensureRemotes()
+	end
 	local notifyRemote = dropNotifyRemote
 	if notifyRemote ~= nil and player.Parent == Players then
-		-- Strict docs/CONTRACTS.md signature: DropNotify(itemId, rarity)
-		notifyRemote:FireClient(player, created.Id, created.Rarity)
+		-- Backwards-compatible docs/CONTRACTS.md signature: DropNotify(itemId, rarity, dropPosition?)
+		notifyRemote:FireClient(player, created.Id, created.Rarity, dropPosition)
 	end
 
 	return created
 end
 
 function DropService:RollDropItemId(zoneName: string, isMiniBoss: boolean, guaranteedOmegaPlus: boolean): (string?, Rarity)
-	local zoneMultiplier = resolveZoneDropMultiplier(zoneName)
+	ensureItemPoolsReady()
+	local rawZoneMultiplier = resolveZoneDropMultiplier(zoneName)
+	local zoneMultiplier = if rawZoneMultiplier > 0 then rawZoneMultiplier else 1.0
 	local candidates = if guaranteedOmegaPlus then OMEGA_PLUS_RARITIES else RARITY_ORDER
 	local rolledRarity = rollWeightedRarity(candidates, zoneMultiplier, isMiniBoss)
 	local itemId = pickItemIdForRarity(rolledRarity)
@@ -245,30 +305,40 @@ function DropService:HandleMobKilled(
 	killer: Player,
 	archetypeId: string,
 	zoneName: string,
-	isMiniBoss: boolean
+	isMiniBoss: boolean,
+	deathPosition: Vector3?
 ): DropOutcome
+	ensureRemotes()
+	ensureItemPoolsReady()
+
 	local destination = resolveLootDestination(killer, zoneName)
+	local resolvedDeathPos = resolveMobDeathPosition(killer, deathPosition)
 	local outcome: DropOutcome = {
 		CredsAwarded = 0,
 		DroppedItems = {},
 		Destination = destination,
 		PityTriggered = false,
+		DeathPosition = resolvedDeathPos,
 	}
 
 	if killer.Parent ~= Players then
 		return outcome
 	end
 
-	local zoneMultiplier = resolveZoneDropMultiplier(zoneName)
-	if zoneMultiplier <= 0 then
-		return outcome
-	end
+	-- Guarantee killed mobs always reward Creds & roll loot even if defeated near/inside a safe-zone border or Studio test spawn.
+	local rawZoneMultiplier = resolveZoneDropMultiplier(zoneName)
+	local zoneMultiplier = if rawZoneMultiplier > 0 then rawZoneMultiplier else 1.0
 
 	local archetypeConfigMap = Config.Mobs.Archetypes :: { [string]: any }
 	local archetypeCfg = archetypeConfigMap[archetypeId]
 	if archetypeCfg == nil then
-		warn(`[DropService] Unknown mob archetype "{archetypeId}" for drop calculation.`)
-		return outcome
+		warn(`[DropService] Unknown mob archetype "{archetypeId}"; using fallback drop values.`)
+		archetypeCfg = {
+			CredsMin = 12,
+			CredsMax = 20,
+			BaseDropChance = 0.70,
+			BonusDropChance = if isMiniBoss then 0.50 else 0,
+		}
 	end
 
 	-- 1. Reward Creds scaled by zone multiplier through InventoryService.
@@ -305,7 +375,7 @@ function DropService:HandleMobKilled(
 	if rng:NextNumber() <= effectiveDropChance then
 		local rolledItemId = self:RollDropItemId(zoneName, isMiniBoss, guaranteedOmegaPlus)
 		if rolledItemId ~= nil then
-			local granted = grantRolledItem(killer, rolledItemId, destination)
+			local granted = grantRolledItem(killer, rolledItemId, destination, resolvedDeathPos)
 			if granted ~= nil then
 				table.insert(outcome.DroppedItems, granted)
 			end
@@ -317,11 +387,35 @@ function DropService:HandleMobKilled(
 	if bonusChance > 0 and rng:NextNumber() <= math.clamp(bonusChance * math.max(1.0, zoneMultiplier), 0, 1) then
 		local bonusItemId = self:RollDropItemId(zoneName, isMiniBoss, false)
 		if bonusItemId ~= nil then
-			local bonusGranted = grantRolledItem(killer, bonusItemId, destination)
+			local bonusGranted = grantRolledItem(killer, bonusItemId, destination, resolvedDeathPos)
 			if bonusGranted ~= nil then
 				table.insert(outcome.DroppedItems, bonusGranted)
 			end
 		end
+	end
+
+	-- 5. Broadcast world drop position & summary for Fase 7.2 3D drop visual bursts.
+	local vfxRemote = mobDropVFXRemote
+	if vfxRemote ~= nil and (outcome.CredsAwarded > 0 or #outcome.DroppedItems > 0) then
+		local summaries: { DroppedItemSummary } = {}
+		for _, inst in outcome.DroppedItems do
+			table.insert(summaries, {
+				ItemId = inst.Id,
+				Rarity = inst.Rarity,
+			})
+		end
+		local payload: MobDropVFXPayload = {
+			Position = resolvedDeathPos,
+			KillerUserId = killer.UserId,
+			ArchetypeId = archetypeId,
+			ZoneName = zoneName,
+			IsMiniBoss = isMiniBoss,
+			Destination = destination,
+			CredsAwarded = outcome.CredsAwarded,
+			PityTriggered = outcome.PityTriggered,
+			Items = summaries,
+		}
+		vfxRemote:FireAllClients(payload)
 	end
 
 	return outcome

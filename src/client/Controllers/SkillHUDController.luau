@@ -157,6 +157,11 @@ local STATUS_PRESETS: { [string]: StatusVisualPreset } = {
 		Color = Color3.fromHex("#FF5A1F"),
 		TriggersDuststormBlind = false,
 	},
+	Dodge = {
+		DisplayName = "EVADE • I-FRAME",
+		Color = Color3.fromHex("#E5C158"),
+		TriggersDuststormBlind = false,
+	},
 	[Enums.Reaction.Duststorm] = {
 		DisplayName = "DUSTSTORM • BLIND",
 		Color = Color3.fromHex("#D9A45B"),
@@ -192,6 +197,29 @@ local analogCancelScale: UIScale? = nil
 local analogCancelStroke: UIStroke? = nil
 local analogCancelIconLabel: TextLabel? = nil
 local analogCancelCaptionLabel: TextLabel? = nil
+
+local combatClusterContainer: Frame? = nil
+local atkButton: TextButton? = nil
+local atkScale: UIScale? = nil
+local atkStroke: UIStroke? = nil
+local atkKeyHintBadge: Frame? = nil
+local atkFlashOverlay: Frame? = nil
+local atkComboPips: { Frame } = {}
+local atkActiveTouchInput: InputObject? = nil
+
+local dodgeButton: TextButton? = nil
+local dodgeScale: UIScale? = nil
+local dodgeStroke: UIStroke? = nil
+local dodgeKeyHintBadge: Frame? = nil
+local dodgeCooldownVeil: Frame? = nil
+local dodgeCooldownSweepFill: Frame? = nil
+local dodgeCooldownTimeLabel: TextLabel? = nil
+local dodgeFlashOverlay: Frame? = nil
+local dodgeCooldownEndServerTime = 0
+local dodgeCooldownTotalDuration = 1.5
+local dodgeWasCoolingDown = false
+local lastLayoutTouchState: boolean? = nil
+local lastJumpRightClearance = -1
 
 local activeAnalogDrag: ActiveAnalogDrag? = nil
 local currentAimingSlot: number? = nil
@@ -256,7 +284,125 @@ local function applyRarityGradientOrClear(target: GuiObject, rarity: Rarity?)
 end
 
 local function isTouchLayoutPreferred(): boolean
-	return UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+	if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then
+		return true
+	end
+	return UserInputService:GetLastInputType() == Enum.UserInputType.Touch
+end
+
+local function pulseActionControl(
+	scaleObj: UIScale?,
+	flashObj: Frame?,
+	strokeObj: UIStroke?,
+	baseStrokeColor: Color3,
+	flashColor: Color3,
+	isRejected: boolean
+)
+	local dur = Config.UI.SkillFeedbackSeconds
+	if flashObj ~= nil then
+		flashObj.BackgroundColor3 = flashColor
+		flashObj.BackgroundTransparency = if isRejected then 0.52 else 0.66
+		TweenService:Create(
+			flashObj,
+			TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ BackgroundTransparency = 1 }
+		):Play()
+	end
+	if scaleObj ~= nil then
+		scaleObj.Scale = if isRejected then 0.93 else 0.92
+		TweenService:Create(
+			scaleObj,
+			TweenInfo.new(dur, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Scale = 1 }
+		):Play()
+	end
+	if isRejected and strokeObj ~= nil then
+		strokeObj.Color = flashColor
+		task.delay(dur, function()
+			if strokeObj.Parent ~= nil then
+				strokeObj.Color = baseStrokeColor
+			end
+		end)
+	end
+end
+
+local function refreshAtkComboPips(activeStep: number)
+	for idx, pip in atkComboPips do
+		local lit = idx <= activeStep
+		pip.BackgroundColor3 = if lit then PALETTE.AccentGold else PALETTE.BorderDim
+		pip.BackgroundTransparency = if lit then 0.05 else 0.45
+	end
+end
+
+local function syncDodgeCooldownFromAttribute()
+	local endAttr = localPlayer:GetAttribute("DodgeCooldownEnd")
+	local nowServer = Workspace:GetServerTimeNow()
+	if type(endAttr) == "number" and isFiniteNumber(endAttr) and endAttr > nowServer then
+		local rem = endAttr - nowServer
+		dodgeCooldownEndServerTime = endAttr
+		dodgeCooldownTotalDuration = math.max(1.5, rem)
+		dodgeWasCoolingDown = true
+	else
+		dodgeCooldownEndServerTime = 0
+	end
+end
+
+local function updateCombatClusterLayout()
+	local cluster = combatClusterContainer
+	local hudGui = hudScreenGui
+	if cluster == nil or hudGui == nil then
+		return
+	end
+
+	local isTouch = isTouchLayoutPreferred()
+	local guiSize = hudGui.AbsoluteSize
+	local jumpRightClearance = 0
+
+	if UserInputService.TouchEnabled then
+		local playerGui = localPlayer:FindFirstChildOfClass("PlayerGui")
+		local touchGui = if playerGui ~= nil then playerGui:FindFirstChild("TouchGui") else nil
+		local controlFrame = if touchGui ~= nil then touchGui:FindFirstChild("TouchControlFrame") else nil
+		local jumpBtn = if controlFrame ~= nil then controlFrame:FindFirstChild("JumpButton") else nil
+		if jumpBtn ~= nil and jumpBtn:IsA("GuiObject") and jumpBtn.Visible and guiSize.X > 200 then
+			local guiRight = hudGui.AbsolutePosition.X + guiSize.X
+			jumpRightClearance = math.max(0, math.round(guiRight - jumpBtn.AbsolutePosition.X) + 12)
+		elseif isTouch then
+			local minAxis = math.min(guiSize.X, guiSize.Y)
+			jumpRightClearance = if minAxis > 500 then 180 else 104
+		end
+	end
+
+	if lastLayoutTouchState == isTouch and lastJumpRightClearance == jumpRightClearance then
+		return
+	end
+	lastLayoutTouchState = isTouch
+	lastJumpRightClearance = jumpRightClearance
+
+	local atkDiameter = if isTouch then 84 else 62
+	local dodgeDiameter = if isTouch then 58 else 50
+	local rightMargin = if isTouch then math.max(20, jumpRightClearance) else 22
+	local bottomMargin = if isTouch then 18 else 16
+
+	cluster.Size = UDim2.fromOffset(atkDiameter + dodgeDiameter + 18, atkDiameter + dodgeDiameter + 12)
+	cluster.Position = UDim2.new(1, -rightMargin, 1, -bottomMargin)
+
+	if atkButton ~= nil then
+		atkButton.Size = UDim2.fromOffset(atkDiameter, atkDiameter)
+		atkButton.Position = UDim2.new(1, 0, 1, 0)
+	end
+	if dodgeButton ~= nil then
+		dodgeButton.Size = UDim2.fromOffset(dodgeDiameter, dodgeDiameter)
+		-- Ergonomic thumb arc: DODGE tucked cleanly to the upper-left of ATK.
+		dodgeButton.Position = if isTouch
+			then UDim2.new(1, -(atkDiameter - 6), 1, -(atkDiameter - 10))
+			else UDim2.new(1, -(atkDiameter + 10), 1, -4)
+	end
+	if atkKeyHintBadge ~= nil then
+		atkKeyHintBadge.Visible = not isTouch
+	end
+	if dodgeKeyHintBadge ~= nil then
+		dodgeKeyHintBadge.Visible = not isTouch
+	end
 end
 
 local function showFeedbackNotice(message: string, accentColor: Color3)
@@ -904,6 +1050,12 @@ local function updateCooldownsAndStatusesStep(dt: number)
 	if actionBarContainer ~= nil then
 		actionBarContainer.Visible = not invOpen
 	end
+	if combatClusterContainer ~= nil then
+		combatClusterContainer.Visible = not invOpen
+		if not invOpen then
+			updateCombatClusterLayout()
+		end
+	end
 	if statusRowContainer ~= nil then
 		statusRowContainer.Visible = not invOpen
 	end
@@ -948,6 +1100,26 @@ local function updateCooldownsAndStatusesStep(dt: number)
 						pulseSlotFeedback(card, card.BaseRarityColor, false)
 					end
 				end
+			end
+		end
+	end
+
+	-- Smooth Dodge cooldown sweep on the DODGE button.
+	if dodgeCooldownVeil ~= nil and dodgeCooldownSweepFill ~= nil and dodgeCooldownTimeLabel ~= nil then
+		local dodgeRem = math.max(0, dodgeCooldownEndServerTime - nowServer)
+		if dodgeRem > 0.02 then
+			local ratio = math.clamp(dodgeRem / math.max(0.1, dodgeCooldownTotalDuration), 0, 1)
+			dodgeCooldownVeil.Visible = true
+			dodgeCooldownSweepFill.Size = UDim2.new(1, 0, ratio, 0)
+			dodgeCooldownTimeLabel.Text = string.format("%.1f", dodgeRem)
+			dodgeWasCoolingDown = true
+		else
+			if dodgeCooldownVeil.Visible then
+				dodgeCooldownVeil.Visible = false
+			end
+			if dodgeWasCoolingDown then
+				dodgeWasCoolingDown = false
+				pulseActionControl(dodgeScale, dodgeFlashOverlay, dodgeStroke, PALETTE.AccentSilver, PALETTE.AccentGold, false)
 			end
 		end
 	end
@@ -1578,6 +1750,274 @@ local function buildProceduralSkillHUD()
 	cancelCaption.ZIndex = 24
 	cancelCaption.Parent = cancelZone
 	analogCancelCaptionLabel = cancelCaption
+
+	-- 4. Bottom-Right Combat Action Cluster: large Mobile ATK (M1 3-Hit Combo) & DODGE (Roll + I-Frame) buttons + PC keybind hints.
+	local cluster = Instance.new("Frame")
+	cluster.Name = "CombatActionCluster"
+	cluster.AnchorPoint = Vector2.new(1, 1)
+	cluster.Position = UDim2.new(1, -22, 1, -16)
+	cluster.Size = UDim2.fromOffset(160, 154)
+	cluster.BackgroundTransparency = 1
+	cluster.Active = false
+	cluster.Parent = hudGui
+	combatClusterContainer = cluster
+
+	-- Primary ATK button (large circular Greed Island Strike Emblem).
+	local atkBtn = Instance.new("TextButton")
+	atkBtn.Name = "BasicAttackButton"
+	atkBtn.AnchorPoint = Vector2.new(1, 1)
+	atkBtn.Position = UDim2.new(1, 0, 1, 0)
+	atkBtn.Size = UDim2.fromOffset(if isTouch then 84 else 62, if isTouch then 84 else 62)
+	atkBtn.AutoButtonColor = false
+	atkBtn.Text = ""
+	atkBtn.BackgroundColor3 = PALETTE.SurfaceSlot
+	atkBtn.BackgroundTransparency = 0.05
+	atkBtn.Active = true
+	atkBtn.ZIndex = 12
+	atkBtn.Parent = cluster
+	addCorner(atkBtn, 999)
+	atkButton = atkBtn
+
+	local atkBtnScale = Instance.new("UIScale")
+	atkBtnScale.Scale = 1
+	atkBtnScale.Parent = atkBtn
+	atkScale = atkBtnScale
+
+	atkStroke = addStroke(atkBtn, PALETTE.AccentGold, 2.0, 0.12)
+
+	local atkInnerRing = Instance.new("Frame")
+	atkInnerRing.Name = "InnerRing"
+	atkInnerRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	atkInnerRing.Position = UDim2.new(0.5, 0, 0.5, 0)
+	atkInnerRing.Size = UDim2.new(1, -10, 1, -10)
+	atkInnerRing.BackgroundColor3 = PALETTE.SurfaceNamePlate
+	atkInnerRing.BackgroundTransparency = 0.25
+	atkInnerRing.Active = false
+	atkInnerRing.ZIndex = 13
+	atkInnerRing.Parent = atkBtn
+	addCorner(atkInnerRing, 999)
+	addStroke(atkInnerRing, PALETTE.AccentCream, 1.0, 0.58)
+
+	local atkTitle = Instance.new("TextLabel")
+	atkTitle.Name = "AtkTitle"
+	atkTitle.BackgroundTransparency = 1
+	atkTitle.AnchorPoint = Vector2.new(0.5, 0.5)
+	atkTitle.Position = UDim2.new(0.5, 0, 0.44, 0)
+	atkTitle.Size = UDim2.new(1, -8, 0, 22)
+	atkTitle.Font = Enum.Font.GothamBlack
+	atkTitle.TextSize = if isTouch then 17 else 14
+	atkTitle.TextColor3 = PALETTE.AccentCream
+	atkTitle.Text = "ATK"
+	atkTitle.ZIndex = 14
+	atkTitle.Parent = atkBtn
+
+	local pipRow = Instance.new("Frame")
+	pipRow.Name = "ComboPips"
+	pipRow.BackgroundTransparency = 1
+	pipRow.AnchorPoint = Vector2.new(0.5, 1)
+	pipRow.Position = UDim2.new(0.5, 0, 0.80, 0)
+	pipRow.Size = UDim2.fromOffset(34, 6)
+	pipRow.Active = false
+	pipRow.ZIndex = 14
+	pipRow.Parent = atkBtn
+
+	local pipLayout = Instance.new("UIListLayout")
+	pipLayout.FillDirection = Enum.FillDirection.Horizontal
+	pipLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	pipLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	pipLayout.Padding = UDim.new(0, 4)
+	pipLayout.Parent = pipRow
+
+	table.clear(atkComboPips)
+	for pipIdx = 1, 3 do
+		local pip = Instance.new("Frame")
+		pip.Name = `ComboPip_{pipIdx}`
+		pip.BorderSizePixel = 0
+		pip.Size = UDim2.fromOffset(6, 6)
+		pip.BackgroundColor3 = if pipIdx == 1 then PALETTE.AccentGold else PALETTE.BorderDim
+		pip.BackgroundTransparency = if pipIdx == 1 then 0.05 else 0.45
+		pip.ZIndex = 15
+		pip.Parent = pipRow
+		addCorner(pip, 99)
+		table.insert(atkComboPips, pip)
+	end
+
+	local atkHint = Instance.new("Frame")
+	atkHint.Name = "KeyHint"
+	atkHint.AnchorPoint = Vector2.new(0.5, 0)
+	atkHint.Position = UDim2.new(0.5, 0, 0, -6)
+	atkHint.Size = UDim2.fromOffset(30, 14)
+	atkHint.BackgroundColor3 = PALETTE.SurfaceNamePlate
+	atkHint.BackgroundTransparency = 0.06
+	atkHint.Visible = not isTouch
+	atkHint.ZIndex = 16
+	atkHint.Parent = atkBtn
+	addCorner(atkHint, 4)
+	addStroke(atkHint, PALETTE.AccentGold, 1, 0.4)
+	atkKeyHintBadge = atkHint
+
+	local atkHintLbl = Instance.new("TextLabel")
+	atkHintLbl.BackgroundTransparency = 1
+	atkHintLbl.Size = UDim2.new(1, 0, 1, 0)
+	atkHintLbl.Font = Enum.Font.GothamBold
+	atkHintLbl.TextSize = 9
+	atkHintLbl.TextColor3 = PALETTE.AccentGold
+	atkHintLbl.Text = "LMB"
+	atkHintLbl.ZIndex = 17
+	atkHintLbl.Parent = atkHint
+
+	local atkFlash = Instance.new("Frame")
+	atkFlash.Name = "FlashOverlay"
+	atkFlash.BorderSizePixel = 0
+	atkFlash.BackgroundColor3 = PALETTE.AccentGold
+	atkFlash.BackgroundTransparency = 1
+	atkFlash.Size = UDim2.new(1, 0, 1, 0)
+	atkFlash.ZIndex = 18
+	atkFlash.Parent = atkBtn
+	addCorner(atkFlash, 999)
+	atkFlashOverlay = atkFlash
+
+	atkBtn.InputBegan:Connect(function(inputObj: InputObject)
+		if inputObj.UserInputType == Enum.UserInputType.Touch then
+			atkActiveTouchInput = inputObj
+			InputController:SetTouchAttackHeld(true)
+		elseif inputObj.UserInputType == Enum.UserInputType.MouseButton1 then
+			InputController:SetTouchAttackHeld(true)
+		end
+	end)
+
+	atkBtn.InputEnded:Connect(function(inputObj: InputObject)
+		if
+			(inputObj.UserInputType == Enum.UserInputType.Touch and inputObj == atkActiveTouchInput)
+			or inputObj.UserInputType == Enum.UserInputType.MouseButton1
+		then
+			atkActiveTouchInput = nil
+			InputController:SetTouchAttackHeld(false)
+		end
+	end)
+
+	-- Secondary DODGE button (Wind-Step Roll + Server I-Frame).
+	local dodgeBtn = Instance.new("TextButton")
+	dodgeBtn.Name = "DodgeButton"
+	dodgeBtn.AnchorPoint = Vector2.new(1, 1)
+	dodgeBtn.Position = UDim2.new(1, -72, 1, -4)
+	dodgeBtn.Size = UDim2.fromOffset(if isTouch then 58 else 50, if isTouch then 58 else 50)
+	dodgeBtn.AutoButtonColor = false
+	dodgeBtn.Text = ""
+	dodgeBtn.BackgroundColor3 = PALETTE.SurfacePrimary
+	dodgeBtn.BackgroundTransparency = 0.06
+	dodgeBtn.Active = true
+	dodgeBtn.ZIndex = 12
+	dodgeBtn.Parent = cluster
+	addCorner(dodgeBtn, 999)
+	dodgeButton = dodgeBtn
+
+	local dodgeBtnScale = Instance.new("UIScale")
+	dodgeBtnScale.Scale = 1
+	dodgeBtnScale.Parent = dodgeBtn
+	dodgeScale = dodgeBtnScale
+
+	dodgeStroke = addStroke(dodgeBtn, PALETTE.AccentSilver, 1.6, 0.18)
+
+	local dodgeTitle = Instance.new("TextLabel")
+	dodgeTitle.Name = "DodgeTitle"
+	dodgeTitle.BackgroundTransparency = 1
+	dodgeTitle.AnchorPoint = Vector2.new(0.5, 0.5)
+	dodgeTitle.Position = UDim2.new(0.5, 0, 0.52, 0)
+	dodgeTitle.Size = UDim2.new(1, -6, 0, 18)
+	dodgeTitle.Font = Enum.Font.GothamBlack
+	dodgeTitle.TextSize = if isTouch then 11 else 10
+	dodgeTitle.TextColor3 = PALETTE.TextPrimary
+	dodgeTitle.Text = "DODGE"
+	dodgeTitle.ZIndex = 14
+	dodgeTitle.Parent = dodgeBtn
+
+	local dodgeHint = Instance.new("Frame")
+	dodgeHint.Name = "KeyHint"
+	dodgeHint.AnchorPoint = Vector2.new(0.5, 0)
+	dodgeHint.Position = UDim2.new(0.5, 0, 0, -6)
+	dodgeHint.Size = UDim2.fromOffset(34, 14)
+	dodgeHint.BackgroundColor3 = PALETTE.SurfaceNamePlate
+	dodgeHint.BackgroundTransparency = 0.06
+	dodgeHint.Visible = not isTouch
+	dodgeHint.ZIndex = 16
+	dodgeHint.Parent = dodgeBtn
+	addCorner(dodgeHint, 4)
+	addStroke(dodgeHint, PALETTE.AccentSilver, 1, 0.45)
+	dodgeKeyHintBadge = dodgeHint
+
+	local dodgeHintLbl = Instance.new("TextLabel")
+	dodgeHintLbl.BackgroundTransparency = 1
+	dodgeHintLbl.Size = UDim2.new(1, 0, 1, 0)
+	dodgeHintLbl.Font = Enum.Font.GothamBold
+	dodgeHintLbl.TextSize = 8
+	dodgeHintLbl.TextColor3 = PALETTE.AccentSilver
+	dodgeHintLbl.Text = "Q/SHF"
+	dodgeHintLbl.ZIndex = 17
+	dodgeHintLbl.Parent = dodgeHint
+
+	local dVeil = Instance.new("Frame")
+	dVeil.Name = "CooldownVeil"
+	dVeil.BackgroundColor3 = Color3.fromHex("#181A20")
+	dVeil.BackgroundTransparency = 0.32
+	dVeil.Size = UDim2.new(1, 0, 1, 0)
+	dVeil.ClipsDescendants = true
+	dVeil.Visible = false
+	dVeil.ZIndex = 18
+	dVeil.Parent = dodgeBtn
+	addCorner(dVeil, 999)
+	dodgeCooldownVeil = dVeil
+
+	local dSweep = Instance.new("Frame")
+	dSweep.Name = "SweepFill"
+	dSweep.BorderSizePixel = 0
+	dSweep.AnchorPoint = Vector2.new(0, 1)
+	dSweep.Position = UDim2.new(0, 0, 1, 0)
+	dSweep.Size = UDim2.new(1, 0, 1, 0)
+	dSweep.BackgroundColor3 = Color3.fromHex("#1D2028")
+	dSweep.BackgroundTransparency = 0.18
+	dSweep.ZIndex = 19
+	dSweep.Parent = dVeil
+	dodgeCooldownSweepFill = dSweep
+
+	local dTime = Instance.new("TextLabel")
+	dTime.Name = "CooldownTimer"
+	dTime.BackgroundTransparency = 1
+	dTime.AnchorPoint = Vector2.new(0.5, 0.5)
+	dTime.Position = UDim2.new(0.5, 0, 0.5, 0)
+	dTime.Size = UDim2.new(1, -4, 0, 20)
+	dTime.Font = Enum.Font.GothamBold
+	dTime.TextSize = 13
+	dTime.TextColor3 = PALETTE.AccentCream
+	dTime.TextStrokeTransparency = 0.35
+	dTime.Text = "0.0"
+	dTime.ZIndex = 20
+	dTime.Parent = dVeil
+	dodgeCooldownTimeLabel = dTime
+
+	local dFlash = Instance.new("Frame")
+	dFlash.Name = "FlashOverlay"
+	dFlash.BorderSizePixel = 0
+	dFlash.BackgroundColor3 = PALETTE.AccentGold
+	dFlash.BackgroundTransparency = 1
+	dFlash.Size = UDim2.new(1, 0, 1, 0)
+	dFlash.ZIndex = 21
+	dFlash.Parent = dodgeBtn
+	addCorner(dFlash, 999)
+	dodgeFlashOverlay = dFlash
+
+	dodgeBtn.InputBegan:Connect(function(inputObj: InputObject)
+		if
+			inputObj.UserInputType == Enum.UserInputType.Touch
+			or inputObj.UserInputType == Enum.UserInputType.MouseButton1
+		then
+			InputController:RequestDodge()
+		end
+	end)
+
+	lastLayoutTouchState = nil
+	lastJumpRightClearance = -1
+	updateCombatClusterLayout()
 end
 
 local function handleCastAttemptFeedback(slotIndex: number, accepted: boolean, reason: InputController.CastAttemptReason)
@@ -1661,6 +2101,21 @@ function SkillHUDController:Start()
 	InputController:OnSkillCastAttempt(handleCastAttemptFeedback)
 	InputController:OnAimStateChanged(handleAimStateChanged)
 
+	InputController:OnBasicAttackAttempt(function(accepted: boolean, comboStep: number)
+		if accepted then
+			refreshAtkComboPips(comboStep)
+			pulseActionControl(atkScale, atkFlashOverlay, atkStroke, PALETTE.AccentGold, PALETTE.AccentGold, false)
+		end
+	end)
+
+	InputController:OnDodgeAttempt(function(accepted: boolean, reason: InputController.DodgeAttemptReason)
+		if accepted then
+			pulseActionControl(dodgeScale, dodgeFlashOverlay, dodgeStroke, PALETTE.AccentSilver, PALETTE.AccentGold, false)
+		elseif reason == "Cooldown" then
+			pulseActionControl(dodgeScale, dodgeFlashOverlay, dodgeStroke, PALETTE.AccentSilver, PALETTE.AccentDanger, true)
+		end
+	end)
+
 	UserInputService.InputChanged:Connect(function(inputObject: InputObject)
 		local drag = activeAnalogDrag
 		if drag == nil then
@@ -1680,6 +2135,15 @@ function SkillHUDController:Start()
 	end)
 
 	UserInputService.InputEnded:Connect(function(inputObject: InputObject)
+		if
+			atkActiveTouchInput ~= nil
+			and inputObject.UserInputType == Enum.UserInputType.Touch
+			and inputObject == atkActiveTouchInput
+		then
+			atkActiveTouchInput = nil
+			InputController:SetTouchAttackHeld(false)
+		end
+
 		local drag = activeAnalogDrag
 		if drag == nil then
 			return
@@ -1727,11 +2191,25 @@ function SkillHUDController:Start()
 	end)
 
 	UserInputService.WindowFocusReleased:Connect(function()
+		if atkActiveTouchInput ~= nil then
+			atkActiveTouchInput = nil
+		end
+		InputController:SetTouchAttackHeld(false)
 		if activeAnalogDrag ~= nil then
 			clearAnalogDragUI()
 			InputController:CancelAim()
 		end
 	end)
+
+	localPlayer:GetAttributeChangedSignal("M1ComboStep"):Connect(function()
+		local stepAttr = localPlayer:GetAttribute("M1ComboStep")
+		if type(stepAttr) == "number" and isFiniteNumber(stepAttr) then
+			refreshAtkComboPips(math.clamp(math.floor(stepAttr), 1, 3))
+		end
+	end)
+
+	localPlayer:GetAttributeChangedSignal("DodgeCooldownEnd"):Connect(syncDodgeCooldownFromAttribute)
+	syncDodgeCooldownFromAttribute()
 
 	for slotIndex = 1, Config.CTSlots do
 		local attrName = `CTCooldownEnd_{slotIndex}`
