@@ -25,6 +25,9 @@ Server -> Client (render saja):
 - `BeaconState(playerId, state, secondsLeft)`
 - `PodState(podId, state)`
 
+Studio-Only Debug (`RunService:IsStudio()`, tidak dibuat di live server):
+- `DevCommand(commandLine: string) -> (boolean, string)` (`RemoteFunction`: eksekusi perintah Dev Terminal lewat Service resmi & kembalikan status sukses/gagal + teks log ke client)
+
 Semua Remote: validasi tipe/range + rate limit.
 
 ## 3. Model: Install Pod

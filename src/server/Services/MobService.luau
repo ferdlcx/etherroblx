@@ -7,6 +7,7 @@
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -25,11 +26,12 @@ export type AIState = "Patrol" | "Chase" | "Return"
 
 type SpawnSlot = {
 	SlotId: string,
-	Marker: BasePart,
+	Marker: BasePart?,
 	ZoneName: string,
 	ArchetypeId: MobArchetypeId,
 	IsMiniBoss: boolean,
 	HomePosition: Vector3,
+	ShouldRespawn: boolean?,
 }
 
 type ActiveMob = {
@@ -77,12 +79,32 @@ local DEFAULT_MOB_DISPLAY_NAMES: { [MobArchetypeId]: string } = {
 	ContestedMiniBoss = "Ruin Guardian",
 }
 
+local MOB_TYPE_ALIASES: { [string]: MobArchetypeId } = {
+	dronestalker = "DroneStalker",
+	forestbeast = "DroneStalker",
+	beast = "DroneStalker",
+	stalker = "DroneStalker",
+	["1"] = "DroneStalker",
+	sentinelbrute = "SentinelBrute",
+	canyonbandit = "SentinelBrute",
+	bandit = "SentinelBrute",
+	brute = "SentinelBrute",
+	["2"] = "SentinelBrute",
+	contestedminiboss = "ContestedMiniBoss",
+	ruinguardian = "ContestedMiniBoss",
+	guardian = "ContestedMiniBoss",
+	miniboss = "ContestedMiniBoss",
+	boss = "ContestedMiniBoss",
+	["3"] = "ContestedMiniBoss",
+}
+
 local MobService = {}
 
 local activeMobsFolder: Folder? = nil
 local prefabsFolder: Folder? = nil
 local spawnSlots: { SpawnSlot } = {}
 local activeMobsBySlot: { [string]: ActiveMob } = {}
+local nextDebugMobSerial = 0
 local rng = Random.new()
 local isInitialized = false
 local isStarted = false
@@ -632,11 +654,14 @@ local function spawnMobAtSlot(slot: SpawnSlot)
 			end
 		end)
 
-		task.delay(entry.RespawnSeconds, function()
-			if slot.Marker.Parent ~= nil then
-				spawnMobAtSlot(slot)
-			end
-		end)
+		if slot.ShouldRespawn ~= false then
+			task.delay(entry.RespawnSeconds, function()
+				local marker = slot.Marker
+				if marker ~= nil and marker.Parent ~= nil then
+					spawnMobAtSlot(slot)
+				end
+			end)
+		end
 	end
 
 	humanoid.HealthChanged:Connect(function(newHealth: number)
@@ -684,6 +709,73 @@ function MobService:GetActiveMobCount(): number
 		count += 1
 	end
 	return count
+end
+
+function MobService:ResolveArchetype(inputType: string): MobArchetypeId?
+	if type(inputType) ~= "string" or inputType == "" then
+		return nil
+	end
+	local direct = VALID_ARCHETYPES[inputType]
+	if direct ~= nil then
+		return direct
+	end
+	local normalized = string.lower(string.gsub(inputType, "[%s_%-]+", ""))
+	return MOB_TYPE_ALIASES[normalized]
+end
+
+-- Studio-only debug mob spawner: spawns a non-respawning AI mob at a world position.
+function MobService:DebugSpawnMob(inputType: string, spawnPosition: Vector3): (Model?, string?, string?)
+	if not RunService:IsStudio() then
+		return nil, nil, "StudioOnly"
+	end
+
+	local archetypeId = self:ResolveArchetype(inputType)
+	if archetypeId == nil then
+		return nil, nil, "UnknownMobType"
+	end
+
+	local filterList: { Instance } = { getActiveMobsFolder() }
+	for _, plr in Players:GetPlayers() do
+		if plr.Character ~= nil then
+			table.insert(filterList, plr.Character)
+		end
+	end
+
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	rayParams.FilterDescendantsInstances = filterList
+	rayParams.IgnoreWater = true
+
+	local groundY = 1.0
+	local hit = Workspace:Raycast(spawnPosition + Vector3.new(0, 12, 0), Vector3.new(0, -40, 0), rayParams)
+	if hit ~= nil then
+		groundY = hit.Position.Y
+	end
+
+	local homePosition = Vector3.new(spawnPosition.X, groundY, spawnPosition.Z)
+	local zoneName = ZoneService:GetZoneAtPosition(homePosition)
+	local isMiniBoss = archetypeId == "ContestedMiniBoss"
+
+	nextDebugMobSerial += 1
+	local slotId = `Debug_{nextDebugMobSerial}`
+	local debugSlot: SpawnSlot = {
+		SlotId = slotId,
+		Marker = nil,
+		ZoneName = zoneName,
+		ArchetypeId = archetypeId,
+		IsMiniBoss = isMiniBoss,
+		HomePosition = homePosition,
+		ShouldRespawn = false,
+	}
+
+	spawnMobAtSlot(debugSlot)
+
+	local spawned = activeMobsBySlot[slotId]
+	if spawned == nil then
+		return nil, nil, "SpawnFailed"
+	end
+
+	return spawned.Model, spawned.DisplayName, nil
 end
 
 function MobService:Init(_services: { [string]: any })

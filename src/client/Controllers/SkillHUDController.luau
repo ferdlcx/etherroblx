@@ -1619,6 +1619,10 @@ local function handleIncomingStatus(incomingName: any, incomingDuration: any)
 	if type(incomingName) ~= "string" or incomingName == "" or string.len(incomingName) > 48 then
 		return
 	end
+	if incomingName == "ClearAll" then
+		clearAllStatuses()
+		return
+	end
 	if type(incomingDuration) ~= "number" or not isFiniteNumber(incomingDuration) or incomingDuration <= 0 then
 		return
 	end

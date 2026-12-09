@@ -802,6 +802,52 @@ function CombatService:IsInCombat(player: Player): boolean
 	return false
 end
 
+-- Studio-only debug helper: restores full HP and clears active CC (Slows, Burn DoT, Element marks, knockback velocity).
+function CombatService:DebugHealAndClearStatus(player: Player): (boolean, number, string?)
+	if not RunService:IsStudio() then
+		return false, 0, "StudioOnly"
+	end
+
+	if player.Parent ~= Players then
+		return false, 0, "PlayerNotInGame"
+	end
+
+	local character = player.Character
+	local humanoid = if character ~= nil then character:FindFirstChildOfClass("Humanoid") else nil
+	local rootPart = if character ~= nil then character:FindFirstChild("HumanoidRootPart") else nil
+	if character == nil or humanoid == nil or humanoid.Health <= 0 then
+		return false, 0, "CharacterNotAlive"
+	end
+
+	activeBurnTokens[humanoid] = (activeBurnTokens[humanoid] or 0) + 1
+
+	local state = getOrCreateTargetState(humanoid)
+	table.clear(state.Slows)
+	table.clear(state.Elements)
+	state.LastCombatTagAt = 0
+	player:SetAttribute("LastCombatAt", 0)
+
+	recomputeTargetWalkSpeed(humanoid, state)
+	syncElementAttributes(character, state)
+
+	humanoid.PlatformStand = false
+	humanoid.Sit = false
+
+	if rootPart ~= nil and rootPart:IsA("BasePart") and not rootPart.Anchored then
+		rootPart.AssemblyLinearVelocity = Vector3.zero
+		rootPart.AssemblyAngularVelocity = Vector3.zero
+	end
+
+	humanoid.Health = humanoid.MaxHealth
+
+	local statusRemote = applyStatusRemote
+	if statusRemote ~= nil then
+		statusRemote:FireClient(player, "ClearAll", 0)
+	end
+
+	return true, humanoid.MaxHealth, nil
+end
+
 local function buildTrainingDummyModel(dummyName: string, spawnPosition: Vector3): Model
 	local model = Instance.new("Model")
 	model.Name = dummyName

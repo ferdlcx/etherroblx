@@ -39,6 +39,7 @@ local PRIORITY_ORDER: { [string]: number } = {
 	SkillRunner = 8,
 	HaulService = 9,
 	BeaconService = 10,
+	DevCommandService = 11,
 }
 
 for _, module in servicesFolder:GetChildren() do

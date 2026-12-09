@@ -1079,6 +1079,67 @@ function InventoryService:DebugGrantStudioTestKit(
 	return true, nil
 end
 
+-- Studio-only debug helper: set Integrity of the installed CT at slotIndex (1..Config.CTSlots) to 0.
+function InventoryService:DebugCorruptInstalledCT(player: Player, slotIndex: number): (ItemInstance?, string?)
+	if not RunService:IsStudio() then
+		return nil, "StudioOnly"
+	end
+
+	if typeof(slotIndex) ~= "number" or not isFiniteNumber(slotIndex) or math.floor(slotIndex) ~= slotIndex then
+		return nil, "InvalidSlotIndex"
+	end
+	if slotIndex < 1 or slotIndex > Config.CTSlots then
+		return nil, "SlotOutOfRange"
+	end
+
+	local profile = DataService:GetProfile(player)
+	if profile == nil then
+		return nil, "ProfileNotLoaded"
+	end
+
+	local slotKey = tostring(slotIndex)
+	local ctUuid = profile.Loadout.CT[slotKey]
+	if ctUuid == nil or ctUuid == "" then
+		return nil, "SlotEmpty"
+	end
+
+	local item = profile.Items[ctUuid]
+	if item == nil then
+		return nil, "ItemNotFound"
+	end
+
+	item.Integrity = 0
+	syncPlayerAttributesAndSnapshot(player, profile)
+	return cloneItemInstance(item), nil
+end
+
+-- Studio-only debug helper: atomically clear all items currently in Haul.
+function InventoryService:DebugClearHaul(player: Player): (number, string?)
+	if not RunService:IsStudio() then
+		return 0, "StudioOnly"
+	end
+
+	local profile = DataService:GetProfile(player)
+	if profile == nil then
+		return 0, "ProfileNotLoaded"
+	end
+
+	local clearedCount = #profile.Haul
+	if clearedCount == 0 then
+		return 0, nil
+	end
+
+	for _, uuid in profile.Haul do
+		if findInList(profile.Inventory, uuid) == nil then
+			profile.Items[uuid] = nil
+		end
+	end
+	profile.Haul = {}
+
+	syncPlayerAttributesAndSnapshot(player, profile)
+	return clearedCount, nil
+end
+
 local function handleEquipRigRemote(player: Player, rawItemUuid: any, rawTargetSlot: any)
 	if not checkRateLimit(player, "EquipRig", Config.RateLimits.EquipRigSeconds) then
 		return

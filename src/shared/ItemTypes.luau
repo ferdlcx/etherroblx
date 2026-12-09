@@ -129,6 +129,7 @@ export type ItemInstance = {
 }
 
 export type CreateItemOptions = {
+	Rarity: Rarity?,
 	SubStats: { [string]: number }?,
 	Level: number?,
 	Integrity: number?,

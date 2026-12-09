@@ -10,6 +10,8 @@ return {
 	},
 	Sounds = {
 		BeaconHum = "rbxassetid://0",
+		BeaconComplete = "rbxassetid://0",
+		BeaconShatter = "rbxassetid://0",
 		PodInstall = "rbxassetid://0",
 		DropCommon = "rbxassetid://0",
 		DropRare = "rbxassetid://0",
@@ -25,6 +27,7 @@ return {
 		ct_gale_dash_01 = "rbxassetid://0",
 		CastDefault = "rbxassetid://0",
 		MeleeDefault = "rbxassetid://0",
+		ExtractBeacon = "rbxassetid://0",
 	},
 	VFX = {
 		PyroEmber = "rbxassetid://0",
@@ -33,5 +36,6 @@ return {
 		AeroTrail = "rbxassetid://0",
 		AeroWisps = "rbxassetid://0",
 		DuststormSand = "rbxassetid://0",
+		BeaconSpark = "rbxassetid://0",
 	},
 }

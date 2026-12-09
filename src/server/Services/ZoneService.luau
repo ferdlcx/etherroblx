@@ -5,6 +5,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -226,6 +227,52 @@ end
 
 function ZoneService:OnPlayerZoneChanged(callback: ZoneChangedCallback)
 	table.insert(zoneChangedCallbacks, callback)
+end
+
+-- Studio-only debug teleport that moves the player's character into a target zone and updates zone state immediately.
+function ZoneService:DebugTeleportPlayerToZone(player: Player, targetZoneName: string): (boolean, Vector3?, string?)
+	if not RunService:IsStudio() then
+		return false, nil, "StudioOnly"
+	end
+
+	if player.Parent ~= Players then
+		return false, nil, "PlayerNotInGame"
+	end
+
+	local defs = Config.Zones.Definitions :: { [string]: any }
+	if defs[targetZoneName] == nil then
+		return false, nil, "UnknownZone"
+	end
+
+	local character = player.Character
+	local humanoid = if character ~= nil then character:FindFirstChildOfClass("Humanoid") else nil
+	local rootPart = if character ~= nil then character:FindFirstChild("HumanoidRootPart") else nil
+	if character == nil or humanoid == nil or humanoid.Health <= 0 or rootPart == nil or not rootPart:IsA("BasePart") then
+		return false, nil, "CharacterNotAlive"
+	end
+
+	local teleportMap = Config.DevTerminal.TeleportPositions :: { [string]: Vector3 }
+	local destination = teleportMap[targetZoneName]
+
+	if targetZoneName == Enums.Zone.Citadel then
+		local spawnPart = Workspace:FindFirstChild("CitadelSpawnLocation", true)
+		if spawnPart ~= nil and spawnPart:IsA("BasePart") then
+			destination = spawnPart.Position + Vector3.new(0, 3.5, 0)
+		elseif destination == nil then
+			destination = Config.Beacon.CitadelFallbackPosition
+		end
+	end
+
+	if destination == nil then
+		return false, nil, "MissingZoneDestination"
+	end
+
+	rootPart.AssemblyLinearVelocity = Vector3.zero
+	rootPart.AssemblyAngularVelocity = Vector3.zero
+	character:PivotTo(CFrame.new(destination))
+	assignPlayerZone(player, targetZoneName, true)
+
+	return true, destination, nil
 end
 
 function ZoneService:Init(_services: { [string]: any })

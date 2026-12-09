@@ -75,14 +75,17 @@ local function sanitizeSubStats(rawSubStats: { [string]: number }?): { [string]:
 	return clean
 end
 
-local function rollDefaultSubStats(definition: ItemDefinition): { [string]: number }
+local function rollDefaultSubStats(definition: ItemDefinition, rarityOverride: ItemTypes.Rarity?): { [string]: number }
 	local rolled: { [string]: number } = {}
 	local pool = SUBSTAT_POOLS[definition.Pillar]
 	if pool == nil or #pool == 0 then
 		return rolled
 	end
 
-	local desiredCount = math.min(SUBSTAT_ROLL_COUNT_BY_RARITY[definition.Rarity] or 0, #pool)
+	local targetRarity: ItemTypes.Rarity = if rarityOverride ~= nil and SUBSTAT_ROLL_COUNT_BY_RARITY[rarityOverride] ~= nil
+		then rarityOverride
+		else definition.Rarity
+	local desiredCount = math.min(SUBSTAT_ROLL_COUNT_BY_RARITY[targetRarity] or 0, #pool)
 	if desiredCount <= 0 then
 		return rolled
 	end
@@ -205,8 +208,12 @@ function ItemFactory:CreateItem(itemId: string, options: CreateItemOptions?): It
 	local defaults = Config.ItemDefaults
 	local initialLevel = defaults.InitialLevel
 	local initialIntegrity = defaults.InitialIntegrity
+	local resolvedRarity: ItemTypes.Rarity = definition.Rarity
 
 	if options ~= nil then
+		if options.Rarity ~= nil and SUBSTAT_ROLL_COUNT_BY_RARITY[options.Rarity] ~= nil then
+			resolvedRarity = options.Rarity
+		end
 		if type(options.Level) == "number" and isFiniteNumber(options.Level) then
 			initialLevel = clampInteger(options.Level, 0, defaults.MaxLevel)
 		end
@@ -219,7 +226,7 @@ function ItemFactory:CreateItem(itemId: string, options: CreateItemOptions?): It
 	if options ~= nil and options.SubStats ~= nil then
 		subStats = sanitizeSubStats(options.SubStats)
 	else
-		subStats = rollDefaultSubStats(definition)
+		subStats = rollDefaultSubStats(definition, resolvedRarity)
 	end
 
 	local createdAt = os.time()
@@ -231,7 +238,7 @@ function ItemFactory:CreateItem(itemId: string, options: CreateItemOptions?): It
 		Uuid = self:GenerateUuid(),
 		Id = definition.Id,
 		Pillar = definition.Pillar,
-		Rarity = definition.Rarity,
+		Rarity = resolvedRarity,
 		Element = definition.Element,
 		SubStats = subStats,
 		Level = initialLevel,
