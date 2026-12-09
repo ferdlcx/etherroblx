@@ -5,6 +5,7 @@
 -- Non-destructive: never deletes existing Studio objects.
 
 local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -12,6 +13,7 @@ local MobPrefabBuilder = require(script.Parent.Parent.Prefabs.MobPrefabBuilder)
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local SharedPrefabs = Shared:WaitForChild("Prefabs")
 local CitadelPrefabBuilder = require(SharedPrefabs:WaitForChild("CitadelPrefabBuilder"))
+local ShardPrefabBuilder = require(SharedPrefabs:WaitForChild("ShardPrefabBuilder"))
 
 export type ZoneDefinition = {
 	Name: string,
@@ -1404,6 +1406,7 @@ function WorldBuilderService.Init(_self: any, _services: { [string]: any })
 	configureNaturalAdventureLighting()
 	MobPrefabBuilder.EnsureServerStoragePrefabs()
 	CitadelPrefabBuilder.EnsureReplicatedTemplates()
+	ShardPrefabBuilder.EnsureReplicatedTemplates()
 
 	if hasManualMapInWorkspace() then
 		collectExistingZoneBounds()
@@ -1457,7 +1460,27 @@ function WorldBuilderService.Init(_self: any, _services: { [string]: any })
 end
 
 function WorldBuilderService.Start(_self: any)
-	-- Pure world/lighting/prefab setup; AI, mob spawning, and drops are handled in Phase 3.2.
+	-- Ensure every spawning Hunter character automatically receives the CONTRACTS.md §6 `BackAttach` back attachment
+	Players.PlayerAdded:Connect(function(player: Player)
+		player.CharacterAdded:Connect(function(character: Model)
+			task.defer(function()
+				ShardPrefabBuilder.EnsureBackAttach(character)
+			end)
+		end)
+		if player.Character ~= nil then
+			ShardPrefabBuilder.EnsureBackAttach(player.Character)
+		end
+	end)
+	for _, player in Players:GetPlayers() do
+		player.CharacterAdded:Connect(function(character: Model)
+			task.defer(function()
+				ShardPrefabBuilder.EnsureBackAttach(character)
+			end)
+		end)
+		if player.Character ~= nil then
+			ShardPrefabBuilder.EnsureBackAttach(player.Character)
+		end
+	end
 end
 
 return WorldBuilderService

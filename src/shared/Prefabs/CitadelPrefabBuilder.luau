@@ -747,7 +747,7 @@ function CitadelPrefabBuilder.BuildNPCTechnician(options: NPCTechnicianBuildOpti
 		})
 
 		createWedge({
-			Name = " ToolboxClasps",
+			Name = "ToolboxClasps",
 			Size = Vector3.new(0.32, 0.22, 0.18),
 			CFrame = tableTop.CFrame * CFrame.new(-1.65, 0.55, -0.28) * CFrame.Angles(0, math.rad(14), 0),
 			Color = brassAccent,
