@@ -127,6 +127,10 @@ return {
 		DropToastHoldSeconds = 4.2,
 		DropToastTweenSeconds = 0.24,
 		MaxVisibleDropToasts = 4,
+		BeaconCancelHoldSeconds = 2.6,
+		BeaconCompleteHoldSeconds = 1.4,
+		BeaconNoticeHoldSeconds = 2.2,
+		CrateAutoCloseBufferStuds = 1.5,
 	},
 	Zones = {
 		PollIntervalSeconds = 0.25,

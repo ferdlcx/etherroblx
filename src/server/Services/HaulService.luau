@@ -38,17 +38,6 @@ type CrateRecord = {
 	ExpiresAt: number,
 }
 
-local RARITY_RANK: { [string]: number } = {
-	SCRAP = 1,
-	PROTO = 2,
-	CYBER = 3,
-	OVERCLOCK = 4,
-	OMEGA = 5,
-	MYTHOS = 6,
-	ETERNAL = 7,
-	ANOMALY = 8,
-}
-
 local HaulService = {}
 
 local claimCrateItemRemote: RemoteEvent? = nil
@@ -201,7 +190,7 @@ local function spawnLootCrate(items: { ItemInstance }, position: Vector3, victim
 	local model = LootBeaconPrefabBuilder.BuildLootCrate({
 		CrateId = crateId,
 		CFrame = spawnCFrame,
-		ActionText = "Claim Item",
+		ActionText = "Open Crate",
 		ObjectText = "Loot Crate",
 		MaxActivationDistance = Config.LootCrate.ClaimDistance,
 	})
@@ -231,30 +220,6 @@ local function spawnLootCrate(items: { ItemInstance }, position: Vector3, victim
 	crates[crateId] = record
 	updateCrateReplicatedState(record)
 	model.Parent = getCratesFolder()
-
-	-- Convenience path until the crate UI lands: the ProximityPrompt claims the best item through the same validated pipeline.
-	local prompt = model:FindFirstChild("ClaimPrompt", true)
-	if prompt ~= nil and prompt:IsA("ProximityPrompt") then
-		prompt.Triggered:Connect(function(looter: Player)
-			local current = crates[crateId]
-			if current == nil then
-				return
-			end
-			local bestUuid: string? = nil
-			local bestRank = -1
-			for _, uuid in current.Order do
-				local candidate = current.Items[uuid]
-				local rank = if candidate ~= nil then (RARITY_RANK[candidate.Rarity] or 0) else -1
-				if rank > bestRank then
-					bestRank = rank
-					bestUuid = uuid
-				end
-			end
-			if bestUuid ~= nil then
-				HaulService:ClaimCrateItem(looter, crateId, bestUuid)
-			end
-		end)
-	end
 
 	task.delay(Config.LootCrate.DespawnSeconds, function()
 		if crates[crateId] == record then

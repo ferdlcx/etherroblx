@@ -291,8 +291,11 @@ local function handleActivateBeaconRemote(player: Player)
 	lastActivateAt[player] = now
 
 	local ok, reason = BeaconService:TryActivate(player)
-	if not ok and reason ~= nil then
+	if ok then
+		player:SetAttribute("BeaconLastError", nil)
+	elseif reason ~= nil then
 		player:SetAttribute("BeaconLastError", reason)
+		player:SetAttribute("BeaconLastErrorAt", Workspace:GetServerTimeNow())
 	end
 end
 
