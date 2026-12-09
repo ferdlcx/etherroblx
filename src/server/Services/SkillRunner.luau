@@ -144,13 +144,17 @@ local function computeCastModifiers(profile: Profile, ctInstance: ItemInstance):
 		end
 	end
 
-	-- Aggregate equipped Shard passive cooldown reduction if present.
+	-- Aggregate equipped Shard passive cooldown reduction if present (plus elemental affinity bonus for matching elements e.g. AERO).
 	if profile.Loadout.Shard ~= nil then
 		local shardItem = profile.Items[profile.Loadout.Shard]
 		if shardItem ~= nil and shardItem.Pillar == "Shard" and shardItem.Integrity > 0 then
 			local shardDef = ItemFactory:GetShardDefinition(shardItem.Id)
 			if shardDef ~= nil and shardDef.Passive.CooldownReduction ~= nil then
 				cdrPct += shardDef.Passive.CooldownReduction * 100
+				local ctDef = ItemFactory:GetCTDefinition(ctInstance.Id)
+				if ctDef ~= nil and (ctDef.Element == shardDef.Element or table.find(shardDef.Elements, ctDef.Element) ~= nil) then
+					cdrPct += 4
+				end
 			end
 		end
 	end

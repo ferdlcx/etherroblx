@@ -3,7 +3,7 @@
 > Memori proyek lintas sesi. Jaga maksimal ~60 baris. Ringkas entri lama, jangan ditumpuk.
 
 - **Version:** v0.0.01 (Alpha MVP)
-- **Phase:** Fase 4 Tuntas (4/4 VFX Beacon Selesai) & Fase 5–6 (3D Models Selesai -> Lanjut Service & UI)
+- **Phase:** Fase 4 Tuntas & Fase 5–6 (3D Models + Backend Selesai: `PodService`, `RepairService`, `Shard` Prototipe -> Lanjut UI Pod/Repair)
 - **Last Updated:** 2026-12-09
 - **Plan:** `docs/plan_game.md` (v0.0.02 revisi — Natural Adventure World / HxH Greed Island)
 
@@ -28,6 +28,7 @@
 - [x] Fase 4 (1/4–4/4): `LootBeaconPrefabBuilder` (`LootCrate`, `BeaconStone`, `BeaconPillar`, `BeaconRing`); `HaulService` (Haul->`LootCrate` atomic, combat-log 15s, `ClaimCrateItem`); `BeaconService` (`ActivateBeacon`/`BeaconState`, interupsi damage, teleport Citadel); `BeaconUIController` + `LootCrateUIController`; `BeaconVFXController` (`agent-anim`: marker `BeaconRaise`, `BeaconStone` terangkat, `BeaconRing` berputar, `BeaconPillar` cahaya emas/putih tinggi ke langit, kilatan terbang sukses & pecah berantakan saat batal)
 - [x] Studio Dev Terminal (`agent-coder`): `DevCommandService` + `DevTerminalController` khusus `RunService:IsStudio()` (toggle `F2` / `[DEV]`, Quick Buttons, Remote `DevCommand` satu pintu lewat Service resmi: `help`, `give`, `creds`, `tp`, `spawnmob`, `heal`, `corrupt`, `clearhaul`)
 - [x] Fase 5 & 6 (3D Models — `agent-3d`): `CitadelPrefabBuilder.luau` (3 unit `InstallPod` `pod_01`–`pod_03` bergaya Altar Batu & Buku Kartu Kuno Greed Island patuh `CONTRACTS.md` §3 + `NPCTechnician` Hunter Craftsman/Appraiser di toko Citadel), `ShardPrefabBuilder.luau` (`ShardModel` `shard_garuda_01` sayap aura emas-angin `AERO+LUX` dengan `ShardAnchor` & helper `BackAttach` patuh `CONTRACTS.md` §6), ditempatkan di `WorldBuilderService`
+- [x] Fase 5 & 6 (Backend — `agent-coder`): `PodService.luau` (`InstallCT`/`UninstallCT`, validasi Citadel + jarak `InstallPod`, 1 pemain/pedestal, `Integrity > 0`, `PodState`), `RepairService.luau` (`RepairItem` bayar `Creds` pulihkan Integrity 100%, `SellScrap` jadi `Creds` di `NPCTechnician`), & `Shard` Prototipe (`EquipShard`, `ShardModel` di punggung, pasif +WalkSpeed & CDR `AERO`)
 
 ## Asset IDs
 - Semua key `Models`, `Sounds` (termasuk `DropCommon`, `DropRare`, `ZoneEnter`), `Animations`, dan `VFX` terdaftar di `src/shared/AssetRegistry.luau` (placeholder `rbxassetid://0`, fallback prosedural aktif).
@@ -40,4 +41,5 @@
 - 2026-12-09: selesai Fase 4 (3/4) — `BeaconUIController` (HUD Extract Beacon, biaya Creds, progress bar countdown `BeaconState`, peringatan merah interupsi damage/combat) & `LootCrateUIController` (popup Loot Crate gaya Clean HxH Card Binder dengan warna Rarity + klaim cepat `ClaimCrateItem`), hapus auto-claim sementara pada `ProximityPrompt` crate.
 - 2026-12-09: selesai Studio Dev Terminal (`agent-coder`) — `DevCommandService` + `DevTerminalController` (`RunService:IsStudio()` only, `F2` & `[DEV]`, Quick Buttons, Remote `DevCommand` lewat Service resmi).
 - 2026-12-09: selesai Fase 5 & 6 (3D Models HxH Style — `agent-3d`) — `CitadelPrefabBuilder.luau` (3 unit `InstallPod` `pod_01`–`pod_03` Altar Batu & Card Binder Pedestal di alun-alun Citadel + `NPCTechnician` Hunter Craftsman di toko Gear & Appraisal), `ShardPrefabBuilder.luau` (`ShardModel` `shard_garuda_01` sayap aura `AERO+LUX` dengan `ShardAnchor` + helper `BackAttach`), integrasi di `WorldBuilderService.luau`.
+- 2026-12-09: selesai Fase 5 & 6 (Backend — `agent-coder`) — `PodService.luau` (`InstallCT`/`UninstallCT`, 1 pemain/pedestal, `PodState`), `RepairService.luau` (`RepairItem`, `SellScrap` di `NPCTechnician`, `CONTRACTS.md`), & `Shard` Prototipe (`EquipShard`, `ShardModel` punggung, pasif +WalkSpeed & CDR `AERO`).
 - 2026-12-09: selesai Fase 4 (4/4 — `agent-anim`) — `BeaconVFXController.luau` (`--!strict`) untuk `BeaconState`: sekuens `BeaconStone` pinggang->terangkat pada marker `BeaconRaise`, `BeaconRing` lingkaran mantra/angin berputar di tanah, `BeaconPillar` emas-putih menjulang ke langit terlihat jauh di `Contested Zone`, efek kilatan terbang ke langit ala Spell *Return* saat sukses & pecah berantakan saat batal diserang.

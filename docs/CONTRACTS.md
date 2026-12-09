@@ -15,6 +15,9 @@ Client -> Server (intent saja):
 - `ActivateBeacon()`
 - `ClaimCrateItem(crateId: string, itemUuid: string)`
 - `EquipRig(itemUuid: string)` (kirim `""` atau `Uuid` Rig yang sedang terpasang untuk unequip slot tersebut; bisa juga `EquipRig(itemUuid: string, targetSlot: string?)` untuk unequip per nama slot saat `itemUuid == ""`)
+- `EquipShard(itemUuid: string)` (equip/toggle `Shard` dari Citadel Inventory; kirim `""` atau `Uuid` Shard yang sedang terpasang untuk unequip)
+- `RepairItem(itemUuid: string)` (repair item di Citadel Inventory via `NPCTechnician` dengan membayar `Creds` untuk memulihkan `Integrity` ke 100%)
+- `SellScrap(itemUuid: string?)` (jual 1 item `SCRAP` tertentu atau semua `SCRAP` eligible di Citadel Inventory via `NPCTechnician` menjadi `Creds`)
 - `RequestProfileSync()` (meminta snapshot profile terbaru milik pemanggil)
 
 Server -> Client (render saja):

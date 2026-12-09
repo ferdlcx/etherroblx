@@ -9,6 +9,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Enums = require(Shared:WaitForChild("Enums"))
 local ItemTypes = require(Shared:WaitForChild("ItemTypes"))
+local SharedPrefabs = Shared:WaitForChild("Prefabs")
+local ShardPrefabBuilder = require(SharedPrefabs:WaitForChild("ShardPrefabBuilder"))
 
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local ItemFactory = require(script.Parent:WaitForChild("ItemFactory"))
@@ -46,8 +48,10 @@ local InventoryService = {}
 
 local remotesFolder: Folder? = nil
 local equipRigRemote: RemoteEvent? = nil
+local equipShardRemote: RemoteEvent? = nil
 local requestProfileSyncRemote: RemoteEvent? = nil
 local profileSyncRemote: RemoteEvent? = nil
+local combatServiceRef: any = nil
 
 local rateLimitTracker: { [Player]: { [string]: number } } = {}
 local profileRevisions: { [Player]: number } = {}
@@ -112,6 +116,7 @@ local function ensureRemotes()
 
 	remotesFolder = folder
 	equipRigRemote = ensureRemoteEvent(folder, "EquipRig")
+	equipShardRemote = ensureRemoteEvent(folder, "EquipShard")
 	requestProfileSyncRemote = ensureRemoteEvent(folder, "RequestProfileSync")
 	profileSyncRemote = ensureRemoteEvent(folder, "ProfileSync")
 end
@@ -302,6 +307,46 @@ local function syncPlayerAttributesAndSnapshot(player: Player, profile: Profile)
 	if syncRemote ~= nil then
 		local snapshot = buildProfileSnapshot(player, profile)
 		syncRemote:FireClient(player, snapshot)
+	end
+end
+
+local function applyCharacterShardState(player: Player, profile: Profile)
+	local character = player.Character
+	if character == nil then
+		return
+	end
+
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local activeShardId: string? = nil
+	local moveSpeedBonus = 0
+
+	if profile.Loadout.Shard ~= nil then
+		local shardItem = profile.Items[profile.Loadout.Shard]
+		if shardItem ~= nil and shardItem.Pillar == "Shard" and shardItem.Integrity > 0 then
+			activeShardId = shardItem.Id
+			local shardDef = ItemFactory:GetShardDefinition(shardItem.Id)
+			if shardDef ~= nil and shardDef.Passive.MoveSpeedBonus ~= nil then
+				moveSpeedBonus = shardDef.Passive.MoveSpeedBonus
+			end
+		end
+	end
+
+	if activeShardId ~= nil then
+		local existingModel = character:FindFirstChild("ShardModel")
+		if existingModel == nil or existingModel:GetAttribute("ShardId") ~= activeShardId then
+			ShardPrefabBuilder.AttachShardToCharacter(character, activeShardId)
+		end
+	else
+		ShardPrefabBuilder.DetachShardFromCharacter(character)
+	end
+
+	if humanoid ~= nil and humanoid.Health > 0 then
+		local targetWalkSpeed = Config.Combat.DefaultWalkSpeed + moveSpeedBonus
+		if combatServiceRef ~= nil and type(combatServiceRef.SetBaseWalkSpeed) == "function" then
+			combatServiceRef:SetBaseWalkSpeed(humanoid, targetWalkSpeed)
+		else
+			humanoid.WalkSpeed = targetWalkSpeed
+		end
 	end
 end
 
@@ -652,6 +697,7 @@ function InventoryService:RemoveItemByUuid(
 
 	if profile.Loadout.Shard == itemUuid then
 		profile.Loadout.Shard = nil
+		applyCharacterShardState(player, profile)
 	end
 
 	removeUuidFromList(profile.Inventory, itemUuid)
@@ -851,9 +897,35 @@ function InventoryService:ApplyEquippedIntegrityLoss(player: Player, lossPct: nu
 	degrade(profile.Loadout.Shard)
 
 	if affected > 0 then
+		applyCharacterShardState(player, profile)
 		syncPlayerAttributesAndSnapshot(player, profile)
 	end
 	return true, affected
+end
+
+function InventoryService:RestoreItemIntegrity(player: Player, itemUuid: string): (boolean, string?)
+	if not isValidUuidString(itemUuid) then
+		return false, "InvalidItemUuid"
+	end
+
+	local profile = DataService:GetProfile(player)
+	if profile == nil then
+		return false, "ProfileNotLoaded"
+	end
+
+	local item = profile.Items[itemUuid]
+	if item == nil then
+		return false, "ItemNotFound"
+	end
+
+	if item.Integrity >= Config.ItemDefaults.MaxIntegrity then
+		return false, "ItemAlreadyFullIntegrity"
+	end
+
+	item.Integrity = Config.ItemDefaults.MaxIntegrity
+	applyCharacterShardState(player, profile)
+	syncPlayerAttributesAndSnapshot(player, profile)
+	return true, nil
 end
 
 function InventoryService:AddCreds(player: Player, amount: number): (boolean, number, string?)
@@ -947,6 +1019,62 @@ function InventoryService:UnequipRig(player: Player, slotOrUuid: string): (boole
 	end
 
 	profile.Loadout.Rig[matchedSlot] = nil
+	syncPlayerAttributesAndSnapshot(player, profile)
+	return true, nil
+end
+
+function InventoryService:EquipShard(player: Player, itemUuid: string): (boolean, string?)
+	if not isValidUuidString(itemUuid) then
+		return false, "InvalidItemUuid"
+	end
+
+	local profile = DataService:GetProfile(player)
+	if profile == nil then
+		return false, "ProfileNotLoaded"
+	end
+
+	local item = profile.Items[itemUuid]
+	if item == nil then
+		return false, "ItemNotFound"
+	end
+	if item.Pillar ~= "Shard" then
+		return false, "NotAShard"
+	end
+	if findInList(profile.Inventory, itemUuid) == nil then
+		return false, "ItemNotInInventory"
+	end
+	if item.Integrity <= 0 then
+		return false, "ItemCorrupted"
+	end
+
+	local shardDef = ItemFactory:GetShardDefinition(item.Id)
+	if shardDef == nil then
+		return false, "MissingShardDefinition"
+	end
+
+	if profile.Loadout.Shard == itemUuid then
+		profile.Loadout.Shard = nil
+	else
+		profile.Loadout.Shard = itemUuid
+	end
+
+	applyCharacterShardState(player, profile)
+	syncPlayerAttributesAndSnapshot(player, profile)
+	return true, nil
+end
+
+function InventoryService:UnequipShard(player: Player): (boolean, string?)
+	local profile = DataService:GetProfile(player)
+	if profile == nil then
+		return false, "ProfileNotLoaded"
+	end
+
+	if profile.Loadout.Shard == nil then
+		return false, "ShardSlotAlreadyEmpty"
+	end
+
+	profile.Loadout.Shard = nil
+	applyCharacterShardState(player, profile)
 	syncPlayerAttributesAndSnapshot(player, profile)
 	return true, nil
 end
@@ -1167,6 +1295,23 @@ local function handleEquipRigRemote(player: Player, rawItemUuid: any, rawTargetS
 	InventoryService:EquipRig(player, rawItemUuid)
 end
 
+local function handleEquipShardRemote(player: Player, rawItemUuid: any)
+	if not checkRateLimit(player, "EquipShard", Config.RateLimits.EquipShardSeconds) then
+		return
+	end
+
+	if typeof(rawItemUuid) ~= "string" or string.len(rawItemUuid) > Config.Inventory.MaxUuidLength then
+		return
+	end
+
+	if rawItemUuid == "" then
+		InventoryService:UnequipShard(player)
+		return
+	end
+
+	InventoryService:EquipShard(player, rawItemUuid)
+end
+
 local function handleRequestProfileSyncRemote(player: Player)
 	if not checkRateLimit(player, "RequestProfileSync", Config.RateLimits.RequestProfileSyncSeconds) then
 		return
@@ -1175,12 +1320,13 @@ local function handleRequestProfileSyncRemote(player: Player)
 	InventoryService:SyncProfile(player)
 end
 
-function InventoryService:Init(_services: { [string]: any })
+function InventoryService:Init(services: { [string]: any })
 	if isInitialized then
 		return
 	end
 	isInitialized = true
 
+	combatServiceRef = services["CombatService"]
 	ensureRemotes()
 end
 
@@ -1197,15 +1343,37 @@ function InventoryService:Start()
 		equipRemote.OnServerEvent:Connect(handleEquipRigRemote)
 	end
 
+	local shardRemote = equipShardRemote
+	if shardRemote ~= nil then
+		shardRemote.OnServerEvent:Connect(handleEquipShardRemote)
+	end
+
 	local requestSyncRemote = requestProfileSyncRemote
 	if requestSyncRemote ~= nil then
 		requestSyncRemote.OnServerEvent:Connect(handleRequestProfileSyncRemote)
 	end
 
+	local function bindCharacterShard(player: Player)
+		player.CharacterAdded:Connect(function(_character: Model)
+			task.defer(function()
+				local profile = DataService:GetProfile(player)
+				if profile ~= nil then
+					applyCharacterShardState(player, profile)
+				end
+			end)
+		end)
+	end
+
+	for _, existingPlayer in Players:GetPlayers() do
+		bindCharacterShard(existingPlayer)
+	end
+	Players.PlayerAdded:Connect(bindCharacterShard)
+
 	DataService:OnProfileLoaded(function(player: Player, profile: Profile)
 		repairProfileConsistency(profile)
 		grantStarterKitIfEligible(player, profile)
 		ensureStudioStarterCTLoadout(player, profile)
+		applyCharacterShardState(player, profile)
 		syncPlayerAttributesAndSnapshot(player, profile)
 	end)
 
