@@ -53,6 +53,17 @@ type AnimatedGradientPair = {
 	TitleGradient: UIGradient,
 }
 
+export type RitualCardContext = {
+	PodId: string,
+	Action: "Install" | "Uninstall",
+	ItemUuid: string?,
+	ItemId: string?,
+	Element: Element,
+	Rarity: Rarity,
+	SlotIndex: number?,
+	RequestedAt: number,
+}
+
 local VALID_POD_STATES: { [string]: PodStateName } = {
 	Idle = "Idle",
 	Installing = "Installing",
@@ -135,6 +146,8 @@ local selectedCardUuid: string? = nil
 local lastActionSentAt = 0
 
 local animatedGradients: { AnimatedGradientPair } = {}
+local ritualContextByPodId: { [string]: RitualCardContext } = {}
+local isCinematicPeek = false
 local isOpen = false
 local openAnimToken = 0
 local isInitialized = false
@@ -349,6 +362,16 @@ function PodUIController:RequestInstallCT(itemUuid: string)
 	if remote ~= nil then
 		lastActionSentAt = now
 		selectedCardUuid = itemUuid
+		ritualContextByPodId[podId] = {
+			PodId = podId,
+			Action = "Install",
+			ItemUuid = itemUuid,
+			ItemId = item.Id,
+			Element = item.Element,
+			Rarity = item.Rarity,
+			SlotIndex = slotIndex,
+			RequestedAt = now,
+		}
 		remote:FireServer(podId, itemUuid, slotIndex)
 		playRegistrySound(AssetRegistry.Sounds.PodInstall, 0.5)
 		setFooterMessage(
@@ -388,6 +411,19 @@ function PodUIController:RequestUninstallCT(slotIndex: number)
 	if remote ~= nil then
 		lastActionSentAt = now
 		selectedSlotIndex = slotIndex
+		local boundItem = snapshot.Items[boundUuid]
+		if boundItem ~= nil then
+			ritualContextByPodId[podId] = {
+				PodId = podId,
+				Action = "Uninstall",
+				ItemUuid = boundUuid,
+				ItemId = boundItem.Id,
+				Element = boundItem.Element,
+				Rarity = boundItem.Rarity,
+				SlotIndex = slotIndex,
+				RequestedAt = now,
+			}
+		end
 		remote:FireServer(podId, slotIndex)
 		playRegistrySound(AssetRegistry.Sounds.PodInstall, 0.42)
 		setFooterMessage(`Unbinding Card Slot {slotIndex}... stay near the Card Binder Pedestal!`, PALETTE.AccentWarning)
@@ -913,12 +949,54 @@ function PodUIController:IsOpen(): boolean
 	return isOpen
 end
 
+function PodUIController:IsOpenOnPod(podId: string): boolean
+	return isOpen and activePodId == podId
+end
+
+function PodUIController:GetRitualCardContext(podId: string): RitualCardContext?
+	return ritualContextByPodId[podId]
+end
+
+local function setCinematicPeekMode(peekActive: boolean)
+	if isCinematicPeek == peekActive then
+		return
+	end
+	isCinematicPeek = peekActive
+
+	local window = mainWindow
+	local backdrop = backdropFrame
+	local scale = windowScale
+	if not isOpen or window == nil or backdrop == nil or scale == nil then
+		return
+	end
+
+	local tweenInfo = TweenInfo.new(0.36, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	if peekActive then
+		TweenService:Create(backdrop, tweenInfo, { BackgroundTransparency = 1 }):Play()
+		TweenService:Create(scale, tweenInfo, { Scale = 0.90 }):Play()
+		TweenService:Create(window, tweenInfo, {
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 1, -92),
+			BackgroundTransparency = 0.14,
+		}):Play()
+	else
+		TweenService:Create(backdrop, tweenInfo, { BackgroundTransparency = 0.45 }):Play()
+		TweenService:Create(scale, tweenInfo, { Scale = 1.0 }):Play()
+		TweenService:Create(window, tweenInfo, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			BackgroundTransparency = 0.02,
+		}):Play()
+	end
+end
+
 function PodUIController:Close()
 	if not isOpen then
 		return
 	end
 
 	isOpen = false
+	isCinematicPeek = false
 	openAnimToken += 1
 	local myToken = openAnimToken
 
@@ -969,6 +1047,7 @@ function PodUIController:OpenPod(podModel: Model, podId: string)
 	activePodModel = podModel
 	activePodId = podId
 	isOpen = true
+	isCinematicPeek = false
 	openAnimToken += 1
 
 	-- Auto-pick the first empty CT slot if available so binding is 1-click smooth
@@ -1008,6 +1087,8 @@ function PodUIController:OpenPod(podModel: Model, podId: string)
 		backdrop.Visible = true
 		backdrop.BackgroundTransparency = 1
 		window.Visible = true
+		window.AnchorPoint = Vector2.new(0.5, 0.5)
+		window.Position = UDim2.fromScale(0.5, 0.5)
 		window.BackgroundTransparency = 0.25
 		scale.Scale = 0.95
 
@@ -1645,6 +1726,11 @@ local function handlePodStateEvent(rawPodId: any, rawState: any)
 	end
 
 	if isOpen and activePodId == rawPodId then
+		if state == "Installing" or state == "Uninstalling" then
+			setCinematicPeekMode(true)
+		elseif state == "Idle" then
+			setCinematicPeekMode(false)
+		end
 		if state == "Installed" then
 			setFooterMessage("Skill Card successfully bound into your active deck!", PALETTE.AccentEmerald)
 		elseif state == "Uninstalled" then

@@ -10,6 +10,8 @@ Perubahan kontrak harus dikonfirmasi user, lalu dicatat di sini.
 ## 2. Remote (PascalCase, di ReplicatedStorage.Remotes, dibuat server saat start)
 Client -> Server (intent saja):
 - `UseSkill(slotIndex: number, targetPosition: Vector3)`
+- `BasicAttack(targetDirection: Vector3)` (serangan melee dasar M1 combo 3-hit server-authoritative; validasi `Vector3` finite, rate limit & cooldown singkat per hit, hitbox cone depan karakter, hit ke-3 memberi sedikit `Knockback`)
+- `Dodge(moveDirection: Vector3)` (evade/roll cepat ke arah gerak karakter; validasi `Vector3` finite, rate limit & cooldown, dorongan cepat bebas tembus dinding + **i-frame ~0.35 detik** di server terhadap damage & CC mob/PvP)
 - `InstallCT(podId: string, itemUuid: string, slotIndex: number)`
 - `UninstallCT(podId: string, slotIndex: number)`
 - `ActivateBeacon()`
@@ -23,8 +25,9 @@ Client -> Server (intent saja):
 Server -> Client (render saja):
 - `ProfileSync(snapshot: ProfileSnapshot)` (sinkronisasi state `Inventory`, `Items`, `Haul`, `Loadout`, `Creds` ke pemilik profile)
 - `ApplyStatus(statusName, duration)`
-- `ReplicateSkillVFX(payload: SkillVFXPayload)` (replikasi visual eksekusi CT & reaksi elemen dari server ke client; payload berisi `Kind`, `SkillId`, `Element`, `CasterUserId`, `Origin`, `TargetPosition`, `Direction`, `Radius`, `Duration`, `ProjectileSpeed`)
-- `DropNotify(itemId, rarity)`
+- `ReplicateSkillVFX(payload: SkillVFXPayload)` (replikasi visual eksekusi CT, M1 `BasicAttack`, `Dodge`, & reaksi elemen dari server ke client; payload berisi `Kind`, `SkillId`, `Element`, `CasterUserId`, `Origin`, `TargetPosition`, `Direction`, `Radius`, `Duration`, `ProjectileSpeed`)
+- `DropNotify(itemId, rarity, dropPosition: Vector3?)` (notifikasi item drop ke killer; argumen `itemId, rarity` wajib & kompatibel mundur, opsional `dropPosition` posisi mati mob)
+- `MobDropVFX(payload: MobDropVFXPayload)` (broadcast posisi mati mob + ringkasan `Creds` & item drop ke client agar efek visual drop dunia dapat dirender di posisi mob mati)
 - `BeaconState(playerId, state, secondsLeft)`
 - `PodState(podId, state)`
 

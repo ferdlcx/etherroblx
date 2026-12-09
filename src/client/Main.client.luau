@@ -16,8 +16,10 @@ local PRIORITY_ORDER: { [string]: number } = {
 	BeaconVFXController = 8,
 	LootCrateUIController = 9,
 	PodUIController = 10,
-	CraftsmanUIController = 11,
-	DevTerminalController = 12,
+	PodVFXController = 11,
+	CraftsmanUIController = 12,
+	ShardAnimController = 13,
+	DevTerminalController = 14,
 }
 
 for _, module in controllersFolder:GetChildren() do

@@ -28,6 +28,7 @@ return {
 		CastDefault = "rbxassetid://0",
 		MeleeDefault = "rbxassetid://0",
 		ExtractBeacon = "rbxassetid://0",
+		PodInstall = "rbxassetid://0",
 	},
 	VFX = {
 		PyroEmber = "rbxassetid://0",
