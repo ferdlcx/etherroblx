@@ -3,7 +3,7 @@
 > Memori proyek lintas sesi. Jaga maksimal ~60 baris. Ringkas entri lama, jangan ditumpuk.
 
 - **Version:** v0.0.01 (Alpha MVP)
-- **Phase:** Fase 5 & 6 (3D Models Selesai: `InstallPod`, `NPCTechnician`, `ShardModel` -> Lanjut Fase 4.4 VFX Beacon / Fase 5–6 Service & UI)
+- **Phase:** Fase 4 Tuntas (4/4 VFX Beacon Selesai) & Fase 5–6 (3D Models Selesai -> Lanjut Service & UI)
 - **Last Updated:** 2026-12-09
 - **Plan:** `docs/plan_game.md` (v0.0.02 revisi — Natural Adventure World / HxH Greed Island)
 
@@ -17,7 +17,7 @@
 
 ## In Progress
 - [ ] Gate A, Fase 3 & Fase 4 Playtest di Roblox Studio via Rojo
-- [ ] Fase 4 (4/4): VFX/Animasi client `BeaconState` (`BeaconStone` tangan/pinggang, pilar/ring polish, marker `BeaconRaise`)
+- [ ] Fase 5 & 6: Service & UI (`PodService`, `RepairService`, UI Install Pod & Repair)
 
 ## Completed
 - [x] Blueprint `docs/plan_game.md` v0.0.02, `NAMING.md`, `CONTRACTS.md`, SOP `.agents/`, `ProfileStore` + `DataService.luau`
@@ -25,9 +25,7 @@
 - [x] Fase 2 (1/3–3/3 + 2.4 + MOBA Analog HUD): `CombatService` + `SkillRunner` (3 CT MVP + `Duststorm`), `InputController` + `SkillHUDController` (MOBA Hold-and-Drag Virtual Analog Touch+Mouse, Cancel `[X]`, Auto-Target Quick-Cast, & PC `1/2/3`), `CombatVFXController`, & `AimPreviewController`
 - [x] Fase 3 (1/2–2/2): `WorldBuilderService` + `MobPrefabBuilder` (3 Zona MVP & 3 prefab mob), `ZoneService`, `MobService` AI spawner, `DropService` (weighted Rarity + Pity + Creds), & `ZoneDropUIController`
 - [x] Theme Pivot (1/2 & 2/2): restyle kode/flavour/UI ke **Clean HxH Adventure / Card Binder** + rombak 3D `WorldBuilderService` (Hunter Town, Grassland/Forest, Rocky Canyon Ruins, natural outdoor lighting) & `MobPrefabBuilder` (*Forest Beast*, *Canyon Bandit*, *Ruin Guardian*)
-- [x] Fase 4 (1/4 — `agent-3d`): `LootBeaconPrefabBuilder.luau` — Model `LootCrate` & `Extract Beacon` (`BeaconStone`, `BeaconPillar`, `BeaconRing`) patuh `CONTRACTS.md` §§4–5
-- [x] Fase 4 (2/4 — `agent-coder`): aturan zona server-side di `CombatService` + `OnPlayerDied`; `ZoneService:GetDeathRules`; `HaulService` (Haul->`LootCrate` atomic, despawn 60s, combat-log 15s, `ClaimCrateItem` first-come per `Uuid`); `BeaconService` (`ActivateBeacon`, `BeaconState`, batal saat damage, teleport Citadel); helper `InventoryService`
-- [x] Fase 4 (3/4 — `agent-coder`): `BeaconUIController` (tombol HUD Extract Beacon + biaya `Creds` + `ActivateBeacon()`, progress bar countdown `BeaconState`, peringatan merah saat batal terkena serangan/combat) & `LootCrateUIController` (popup Loot Crate tema Clean HxH Card Binder, warna Rarity resmi + tombol ambil cepat `ClaimCrateItem(crateId, itemUuid)`)
+- [x] Fase 4 (1/4–4/4): `LootBeaconPrefabBuilder` (`LootCrate`, `BeaconStone`, `BeaconPillar`, `BeaconRing`); `HaulService` (Haul->`LootCrate` atomic, combat-log 15s, `ClaimCrateItem`); `BeaconService` (`ActivateBeacon`/`BeaconState`, interupsi damage, teleport Citadel); `BeaconUIController` + `LootCrateUIController`; `BeaconVFXController` (`agent-anim`: marker `BeaconRaise`, `BeaconStone` terangkat, `BeaconRing` berputar, `BeaconPillar` cahaya emas/putih tinggi ke langit, kilatan terbang sukses & pecah berantakan saat batal)
 - [x] Studio Dev Terminal (`agent-coder`): `DevCommandService` + `DevTerminalController` khusus `RunService:IsStudio()` (toggle `F2` / `[DEV]`, Quick Buttons, Remote `DevCommand` satu pintu lewat Service resmi: `help`, `give`, `creds`, `tp`, `spawnmob`, `heal`, `corrupt`, `clearhaul`)
 - [x] Fase 5 & 6 (3D Models — `agent-3d`): `CitadelPrefabBuilder.luau` (3 unit `InstallPod` `pod_01`–`pod_03` bergaya Altar Batu & Buku Kartu Kuno Greed Island patuh `CONTRACTS.md` §3 + `NPCTechnician` Hunter Craftsman/Appraiser di toko Citadel), `ShardPrefabBuilder.luau` (`ShardModel` `shard_garuda_01` sayap aura emas-angin `AERO+LUX` dengan `ShardAnchor` & helper `BackAttach` patuh `CONTRACTS.md` §6), ditempatkan di `WorldBuilderService`
 
@@ -38,8 +36,8 @@
 - Combat-log saat server shutdown dilewati via flag `BindToClose` + `ProfileStore.IsClosing` (urutan callback BindToClose tidak dijamin — cek saat playtest).
 
 ## Session Log (simpan 5 terakhir)
-- 2026-12-08: selesai Fase 4 (2/4) — `HaulService` (Loot Crate atomic, combat-log, `ClaimCrateItem`), `BeaconService` (`ActivateBeacon`/`BeaconState`, interupsi damage, teleport Citadel), aturan zona Citadel/Frontier/Contested + Integrity loss saat mati.
 - 2026-12-08: selesai Fitur MOBA Analog Skill HUD — upgrade tombol slot CT (`SkillHUDController`, `InputController`, `AimPreviewController`) mendukung Hold-and-Drag Virtual Analog (Touch & Mouse Left Hold), rasio kamera `0..MaxRange` placement vs full directional, zona Cancel `[X]`, auto-target/front Quick-Cast, & PC `1/2/3`.
 - 2026-12-09: selesai Fase 4 (3/4) — `BeaconUIController` (HUD Extract Beacon, biaya Creds, progress bar countdown `BeaconState`, peringatan merah interupsi damage/combat) & `LootCrateUIController` (popup Loot Crate gaya Clean HxH Card Binder dengan warna Rarity + klaim cepat `ClaimCrateItem`), hapus auto-claim sementara pada `ProximityPrompt` crate.
 - 2026-12-09: selesai Studio Dev Terminal (`agent-coder`) — `DevCommandService` + `DevTerminalController` (`RunService:IsStudio()` only, `F2` & `[DEV]`, Quick Buttons, Remote `DevCommand` lewat Service resmi).
 - 2026-12-09: selesai Fase 5 & 6 (3D Models HxH Style — `agent-3d`) — `CitadelPrefabBuilder.luau` (3 unit `InstallPod` `pod_01`–`pod_03` Altar Batu & Card Binder Pedestal di alun-alun Citadel + `NPCTechnician` Hunter Craftsman di toko Gear & Appraisal), `ShardPrefabBuilder.luau` (`ShardModel` `shard_garuda_01` sayap aura `AERO+LUX` dengan `ShardAnchor` + helper `BackAttach`), integrasi di `WorldBuilderService.luau`.
+- 2026-12-09: selesai Fase 4 (4/4 — `agent-anim`) — `BeaconVFXController.luau` (`--!strict`) untuk `BeaconState`: sekuens `BeaconStone` pinggang->terangkat pada marker `BeaconRaise`, `BeaconRing` lingkaran mantra/angin berputar di tanah, `BeaconPillar` emas-putih menjulang ke langit terlihat jauh di `Contested Zone`, efek kilatan terbang ke langit ala Spell *Return* saat sukses & pecah berantakan saat batal diserang.

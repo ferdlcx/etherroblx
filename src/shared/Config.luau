@@ -17,7 +17,30 @@ return {
 		PillarHeight = 34,
 		CitadelFallbackPosition = Vector3.new(0, 4, 44), -- used when CitadelSpawnLocation is missing
 	},
-	Install = { MinSeconds = 3, MaxSeconds = 5 },
+	Install = {
+		MinSeconds = 3,
+		MaxSeconds = 5,
+		InstallDurationSeconds = 3.5,
+		UninstallDurationSeconds = 2.0,
+		InteractDistance = 12,
+		FolderName = "InstallPods",
+	},
+	Repair = {
+		InteractDistance = 14,
+		NpcName = "NPCTechnician",
+		BaseRepairCost = 20,
+		RarityCostMultiplier = {
+			SCRAP = 0.5,
+			PROTO = 1.0,
+			CYBER = 1.5,
+			OVERCLOCK = 2.2,
+			OMEGA = 3.2,
+			MYTHOS = 4.5,
+			ETERNAL = 6.0,
+			ANOMALY = 8.0,
+		},
+		ScrapSellValue = 15,
+	},
 	LootCrate = {
 		DespawnSeconds = 60,
 		ClaimDistance = 12, -- max studs between looter root and crate Body
@@ -63,10 +86,15 @@ return {
 	},
 	RateLimits = {
 		EquipRigSeconds = 0.2,
+		EquipShardSeconds = 0.25,
 		RequestProfileSyncSeconds = 1.0,
 		UseSkillSeconds = 0.12,
 		ClaimCrateItemSeconds = 0.15,
 		ActivateBeaconSeconds = 1.0,
+		InstallCTSeconds = 0.5,
+		UninstallCTSeconds = 0.5,
+		RepairItemSeconds = 0.3,
+		SellScrapSeconds = 0.3,
 		DevCommandSeconds = 0.12,
 	},
 	Combat = {
